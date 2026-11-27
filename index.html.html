@@ -1,0 +1,2767 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>案件進度、收費與行事曆管理系統</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .modal-backdrop {
+      background-color: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(2px);
+    }
+    .fade-in {
+      animation: fadeIn 0.16s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <!-- Header -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+            <i data-lucide="clipboard-list" class="w-5 h-5"></i>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">案件進度與收費管理</h1>
+        </div>
+        <p class="text-sm text-slate-500 mt-1">銷坪與成果圖分開計費與進度追蹤，內建行事曆管理收件與交件日期</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- View Switcher -->
+        <div class="inline-flex rounded-lg bg-slate-200/80 p-1" role="tablist" aria-label="檢視模式切換">
+          <button id="btn-view-list" type="button" role="tab" aria-selected="true" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md bg-white text-slate-900 shadow-xs transition">
+            <i data-lucide="list" class="w-4 h-4"></i>
+            <span>列表檢視</span>
+          </button>
+          <button id="btn-view-calendar" type="button" role="tab" aria-selected="false" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md text-slate-600 hover:text-slate-900 transition">
+            <i data-lucide="calendar-days" class="w-4 h-4"></i>
+            <span>行事曆</span>
+          </button>
+        </div>
+
+        <button id="btn-export-csv" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:border-slate-300 transition shadow-xs">
+          <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
+          <span>匯出 CSV</span>
+        </button>
+        <button id="btn-backup-menu" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:border-slate-300 transition shadow-xs">
+          <i data-lucide="database" class="w-4 h-4 text-slate-500"></i>
+          <span>備份 / 還原</span>
+        </button>
+        <button id="btn-add-case" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 active:bg-blue-800 transition shadow-sm">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>新增案件</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Sample Data Notice Banner -->
+    <div id="sample-banner" class="hidden mb-5 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm text-blue-800">
+      <div class="flex items-center gap-2">
+        <i data-lucide="info" class="w-4 h-4 shrink-0 text-blue-600"></i>
+        <span>目前已載入範例案件，可切換上方「行事曆」檢視收件與交件排程，或一鍵清空開始記錄自己的案件。</span>
+      </div>
+      <button id="btn-clear-sample" type="button" class="self-start sm:self-auto shrink-0 px-3 py-1 text-xs font-semibold bg-white text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 transition">
+        清空範例資料
+      </button>
+    </div>
+
+    <!-- Summary KPI Cards -->
+    <section aria-label="案件統計摘要" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+      <button type="button" data-kpi-filter="all" class="kpi-card text-left bg-white p-4 rounded-xl border border-slate-200 hover:border-blue-300 hover:shadow-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+        <div class="flex items-center justify-between text-slate-500 text-xs font-medium mb-1.5">
+          <span>總案件數</span>
+          <i data-lucide="folder-open" class="w-4 h-4 text-slate-400"></i>
+        </div>
+        <div class="text-2xl font-bold text-slate-900" id="stat-total">0</div>
+        <div class="text-xs text-slate-500 mt-1" id="stat-active-sub">未結案 0 件</div>
+      </button>
+
+      <button type="button" data-kpi-filter="completed" class="kpi-card text-left bg-white p-4 rounded-xl border border-slate-200 hover:border-emerald-300 hover:shadow-sm transition focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+        <div class="flex items-center justify-between text-slate-500 text-xs font-medium mb-1.5">
+          <span>已完成案件</span>
+          <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div class="text-2xl font-bold text-emerald-700" id="stat-completed">0</div>
+        <div class="text-xs text-slate-500 mt-1" id="stat-completed-rate">完成率 0%</div>
+      </button>
+
+      <button type="button" data-kpi-filter="paid" class="kpi-card text-left bg-white p-4 rounded-xl border border-slate-200 hover:border-teal-300 hover:shadow-sm transition focus:outline-none focus:ring-2 focus:ring-teal-500/30">
+        <div class="flex items-center justify-between text-slate-500 text-xs font-medium mb-1.5">
+          <span>已收費（銷坪＋成果圖）</span>
+          <i data-lucide="badge-dollar-sign" class="w-4 h-4 text-teal-600"></i>
+        </div>
+        <div class="text-2xl font-bold text-teal-700" id="stat-paid-count">0 項</div>
+        <div class="text-xs text-slate-500 mt-1 truncate" id="stat-paid-amount">已收 NT$ 0</div>
+      </button>
+
+      <button type="button" data-kpi-filter="unpaid" class="kpi-card text-left bg-white p-4 rounded-xl border border-slate-200 hover:border-rose-300 hover:shadow-sm transition focus:outline-none focus:ring-2 focus:ring-rose-500/30">
+        <div class="flex items-center justify-between text-slate-500 text-xs font-medium mb-1.5">
+          <span>待收費（銷坪＋成果圖）</span>
+          <i data-lucide="clock-alert" class="w-4 h-4 text-rose-500"></i>
+        </div>
+        <div class="text-2xl font-bold text-rose-600" id="stat-unpaid-count">0 項</div>
+        <div class="text-xs text-slate-500 mt-1 truncate" id="stat-unpaid-amount">待收 NT$ 0</div>
+      </button>
+    </section>
+
+    <!-- LIST VIEW CONTAINER -->
+    <div id="list-view-section">
+      <!-- Filters & Search Bar -->
+      <section class="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4 mb-5 shadow-xs">
+        <div class="flex flex-col lg:flex-row gap-3">
+          <!-- Search -->
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="search-input" type="text" placeholder="搜尋案件名稱、編號、委託人、子任務或備註..." class="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition" />
+            <button id="btn-clear-search" type="button" aria-label="清除搜尋" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Dropdown Filters -->
+          <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+            <select id="filter-status" aria-label="篩選整體狀態" class="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+              <option value="all">所有狀態</option>
+              <option value="待處理">待處理</option>
+              <option value="進行中">進行中</option>
+              <option value="待補件">待補件</option>
+              <option value="已完成">已完成</option>
+            </select>
+
+            <select id="filter-result-type" aria-label="篩選成果圖分類" class="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+              <option value="all">所有成果圖分類</option>
+              <option value="282-1">成果圖：282-1</option>
+              <option value="282">成果圖：282</option>
+              <option value="282-3">成果圖：282-3</option>
+            </select>
+
+            <select id="filter-paid" aria-label="篩選收費狀態" class="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+              <option value="all">所有收費狀態</option>
+              <option value="paid">全部已收費</option>
+              <option value="partial">部分收費</option>
+              <option value="unpaid">尚有未收費</option>
+            </select>
+
+            <select id="filter-month" aria-label="篩選月份" class="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+              <option value="all">所有月份</option>
+            </select>
+
+            <select id="sort-by" aria-label="排序方式" class="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+              <option value="date-desc">日期：新到舊</option>
+              <option value="date-asc">日期：舊到新</option>
+              <option value="progress-desc">整體進度：高到低</option>
+              <option value="fee-desc">總金額：高到低</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Active Filter Bar -->
+        <div id="active-filter-bar" class="hidden mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <span id="filter-result-count">顯示 0 筆案件</span>
+          <button id="btn-reset-filters" type="button" class="text-blue-600 hover:text-blue-800 font-medium">重設所有篩選</button>
+        </div>
+      </section>
+
+      <!-- Case List Container -->
+      <main class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <!-- Desktop Table View -->
+        <div class="hidden lg:block overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                <th class="py-3 px-4 w-32">案件日期</th>
+                <th class="py-3 px-4 w-52">案件資訊 / 建號</th>
+                <th class="py-3 px-4 min-w-[330px]">銷坪進度（收件 / 交件 / 紅單表 / 修圖）</th>
+                <th class="py-3 px-4 w-60">成果圖進度（收件 / 交件）</th>
+                <th class="py-3 px-4 w-44">分開收費（銷坪 / 成果圖）</th>
+                <th class="py-3 px-4 w-20 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+
+        <!-- Mobile / Tablet Card View -->
+        <div id="mobile-list" class="lg:hidden divide-y divide-slate-100"></div>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden py-14 px-6 text-center">
+          <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="inbox" class="w-6 h-6"></i>
+          </div>
+          <h3 class="text-base font-semibold text-slate-800" id="empty-title">目前沒有案件紀錄</h3>
+          <p class="text-sm text-slate-500 mt-1 mb-4" id="empty-desc">點擊下方按鈕新增第一筆案件，開始追蹤銷坪、成果圖進度與分開收費狀態。</p>
+          <button id="btn-empty-add" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>新增案件</span>
+          </button>
+        </div>
+      </main>
+    </div>
+
+    <!-- CALENDAR VIEW CONTAINER -->
+    <section id="calendar-view-section" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Calendar Grid -->
+        <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+          <!-- Calendar Toolbar -->
+          <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <button id="btn-cal-prev" type="button" aria-label="上個月" class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              </button>
+              <h2 id="cal-month-title" class="text-base sm:text-lg font-bold text-slate-900 min-w-[120px] text-center">2026年 11月</h2>
+              <button id="btn-cal-next" type="button" aria-label="下個月" class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+              <button id="btn-cal-today" type="button" class="ml-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition">
+                今天
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="cal-event-filter" aria-label="篩選行事曆事件" class="px-2.5 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:border-blue-500">
+                <option value="all">顯示全部（收件＋交件）</option>
+                <option value="delivery">只看交件日期</option>
+                <option value="receive">只看收件日期</option>
+                <option value="sales">只看銷坪／修圖</option>
+                <option value="result">只看成果圖</option>
+              </select>
+              <button id="btn-export-ics" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition">
+                <i data-lucide="calendar-arrow-down" class="w-3.5 h-3.5 text-blue-600"></i>
+                <span>匯出 .ics 行事曆</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Legend -->
+          <div class="px-4 py-2 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>銷坪交件</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-indigo-200 border border-indigo-400"></span>銷坪收件</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>修圖交件</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>成果圖交件</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-200 border border-emerald-400"></span>成果圖收件</span>
+          </div>
+
+          <!-- Weekday Headers -->
+          <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-semibold text-slate-500">
+            <div class="py-2 text-rose-500">日</div>
+            <div class="py-2">一</div>
+            <div class="py-2">二</div>
+            <div class="py-2">三</div>
+            <div class="py-2">四</div>
+            <div class="py-2">五</div>
+            <div class="py-2 text-blue-600">六</div>
+          </div>
+
+          <!-- Calendar Days Grid -->
+          <div id="cal-grid" class="grid grid-cols-7 divide-x divide-y divide-slate-100"></div>
+        </div>
+
+        <!-- Selected Day Agenda Panel -->
+        <aside class="bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col overflow-hidden">
+          <div class="p-4 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between">
+            <div>
+              <h3 id="cal-selected-date-title" class="text-sm font-bold text-slate-900">選擇日期</h3>
+              <p id="cal-selected-date-sub" class="text-xs text-slate-500 mt-0.5">點擊左側日期查看當日收件與交件排程</p>
+            </div>
+            <span id="cal-selected-count" class="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">0 項</span>
+          </div>
+          <div id="cal-agenda-list" class="p-4 space-y-2.5 flex-1 overflow-y-auto max-h-[540px]"></div>
+        </aside>
+      </div>
+    </section>
+  </div>
+
+  <!-- Add / Edit Case Modal -->
+  <div id="case-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl my-auto fade-in overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <h2 id="modal-title" class="text-lg font-bold text-slate-900">新增案件</h2>
+        <button id="btn-close-modal" type="button" aria-label="關閉視窗" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="case-form" class="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+        <input type="hidden" id="field-id" />
+
+        <!-- Basic Info -->
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div class="sm:col-span-2">
+            <label for="field-title" class="block text-xs font-semibold text-slate-700 mb-1">案件名稱 <span class="text-rose-500">*</span></label>
+            <input id="field-title" type="text" required placeholder="例如：士林區福林段新建大樓案" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+          </div>
+          <div>
+            <label for="field-case-no" class="block text-xs font-semibold text-slate-700 mb-1">案件編號</label>
+            <input id="field-case-no" type="text" placeholder="例如：115-001" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+          </div>
+          <div>
+            <label for="field-building-count" class="block text-xs font-semibold text-slate-700 mb-1">全案共幾建號</label>
+            <input id="field-building-count" type="number" min="0" step="1" placeholder="例如：24" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="field-date" class="block text-xs font-semibold text-slate-700 mb-1">案件建立 / 收件日 <span class="text-rose-500">*</span></label>
+            <input id="field-date" type="date" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+          </div>
+          <div>
+            <label for="field-due-date" class="block text-xs font-semibold text-slate-700 mb-1">全案預計完成日</label>
+            <input id="field-due-date" type="date" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+          </div>
+          <div>
+            <label for="field-status" class="block text-xs font-semibold text-slate-700 mb-1">案件整體狀態</label>
+            <select id="field-status" class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+              <option value="待處理">待處理</option>
+              <option value="進行中">進行中</option>
+              <option value="待補件">待補件</option>
+              <option value="已完成">已完成</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="field-client" class="block text-xs font-semibold text-slate-700 mb-1">申請人 / 委託單位</label>
+          <input id="field-client" type="text" placeholder="例如：王小明 / 某建築師事務所" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+        </div>
+
+        <!-- Category 1: 銷坪 Progress & Billing Section -->
+        <div class="bg-indigo-50/60 rounded-xl p-4 border border-indigo-200/80 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-bold">1</span>
+              <span class="text-sm font-bold text-indigo-950">銷坪進度與收費</span>
+            </div>
+            <span id="modal-sales-pct" class="text-xs font-bold text-indigo-700 tabular-nums">0%</span>
+          </div>
+          <div class="w-full h-2 bg-indigo-100 rounded-full overflow-hidden">
+            <div id="modal-sales-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+
+          <!-- Initial 銷坪 3 Fixed Items + Receive/Delivery Dates + Building Count -->
+          <div class="bg-white/90 rounded-lg p-3 border border-indigo-200/70 space-y-2.5">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <span class="text-xs font-bold text-indigo-900">初版銷坪項目</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                  <span>建號</span>
+                  <input id="field-sales-building-count" type="number" min="0" step="1" placeholder="數" class="w-14 px-2 py-1 text-xs bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-indigo-400" />
+                </label>
+                <label class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                  <span>收件日</span>
+                  <input id="field-sales-receive-date" type="date" class="px-1.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-indigo-400" />
+                </label>
+                <label class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                  <span>交件日</span>
+                  <input id="field-sales-delivery-date" type="date" class="px-1.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-indigo-400" />
+                </label>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="flex items-center gap-2 bg-indigo-50/40 px-2.5 py-2 rounded-lg border border-indigo-200 cursor-pointer hover:border-indigo-400 transition">
+                <input id="field-sales-redline" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+                <span class="text-xs font-semibold text-slate-800">紅線圖</span>
+              </label>
+              <label class="flex items-center gap-2 bg-indigo-50/40 px-2.5 py-2 rounded-lg border border-indigo-200 cursor-pointer hover:border-indigo-400 transition">
+                <input id="field-sales-singleline" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+                <span class="text-xs font-semibold text-slate-800">單線圖</span>
+              </label>
+              <label class="flex items-center gap-2 bg-indigo-50/40 px-2.5 py-2 rounded-lg border border-indigo-200 cursor-pointer hover:border-indigo-400 transition">
+                <input id="field-sales-table" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+                <span class="text-xs font-semibold text-slate-800">銷坪表</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 銷坪獨立收費 -->
+          <div class="bg-white/90 rounded-lg p-3 border border-indigo-200/70 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-indigo-900">銷坪收費狀態</span>
+              <div class="inline-flex rounded-lg bg-slate-200/80 p-0.5" role="group" aria-label="銷坪收費狀態切換">
+                <button type="button" id="btn-sales-unpaid" class="px-2.5 py-1 text-xs font-semibold rounded-md transition">未收費</button>
+                <button type="button" id="btn-sales-paid" class="px-2.5 py-1 text-xs font-semibold rounded-md transition">已收費</button>
+              </div>
+              <input type="hidden" id="field-sales-is-paid" value="false" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label for="field-sales-fee" class="block text-[11px] font-semibold text-slate-600 mb-1">銷坪費用 (NT$)</label>
+                <input id="field-sales-fee" type="number" min="0" step="1" placeholder="0" class="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500" />
+              </div>
+              <div>
+                <label for="field-sales-paid-date" class="block text-[11px] font-semibold text-slate-600 mb-1">銷坪收費日期</label>
+                <input id="field-sales-paid-date" type="date" class="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-400" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Dynamic Subtasks for Building Revisions -->
+          <div class="pt-2 border-t border-indigo-200/70 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-indigo-900">建築修圖子任務（紅線／單線／銷坪表、收件日、交件日、建號）</span>
+              <span id="modal-subtask-count" class="text-[11px] text-indigo-600 font-medium shrink-0">0 項</span>
+            </div>
+
+            <div id="modal-subtask-list" class="space-y-2"></div>
+
+            <!-- Add new subtask row -->
+            <div class="bg-white/80 p-2.5 rounded-lg border border-dashed border-indigo-300 space-y-2">
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="input-new-subtask-title" type="text" placeholder="輸入修圖子任務，例如：第1次建築修圖" class="flex-1 px-2.5 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+                <select id="select-new-subtask-type" aria-label="修改類型" class="px-2.5 py-1.5 text-xs font-semibold bg-white border border-indigo-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                  <option value="小修改">小修改</option>
+                  <option value="大修改">大修改</option>
+                </select>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                    <span>建號</span>
+                    <input id="input-new-subtask-buildings" type="number" min="0" step="1" placeholder="數" class="w-14 px-1.5 py-1 text-xs bg-white border border-indigo-200 rounded focus:outline-none focus:border-indigo-400" />
+                  </label>
+                  <label class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                    <span>收件</span>
+                    <input id="input-new-subtask-receive" type="date" class="px-1.5 py-1 text-xs bg-white border border-indigo-200 rounded focus:outline-none focus:border-indigo-400" />
+                  </label>
+                  <label class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                    <span>交件</span>
+                    <input id="input-new-subtask-delivery" type="date" class="px-1.5 py-1 text-xs bg-white border border-indigo-200 rounded focus:outline-none focus:border-indigo-400" />
+                  </label>
+                </div>
+                <button id="btn-add-subtask" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition shrink-0">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>新增子任務</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Category 2: 成果圖 Progress & Billing Section -->
+        <div class="bg-emerald-50/60 rounded-xl p-4 border border-emerald-200/80 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-600 text-white text-xs font-bold">2</span>
+              <span class="text-sm font-bold text-emerald-950">成果圖進度與收費</span>
+            </div>
+            <span id="modal-result-pct" class="text-xs font-bold text-emerald-700 tabular-nums">0%</span>
+          </div>
+          <div class="w-full h-2 bg-emerald-100 rounded-full overflow-hidden">
+            <div id="modal-result-bar" class="h-full bg-emerald-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+            <div>
+              <label for="field-result-category" class="block text-xs font-semibold text-emerald-950 mb-1">成果圖分類</label>
+              <select id="field-result-category" class="w-full px-2.5 py-2 text-sm font-semibold bg-white border border-emerald-300 rounded-lg text-slate-800 focus:outline-none focus:border-emerald-500">
+                <option value="282-1">282-1</option>
+                <option value="282">282</option>
+                <option value="282-3">282-3</option>
+              </select>
+            </div>
+            <div>
+              <label for="field-result-building-count" class="block text-xs font-semibold text-emerald-950 mb-1">建號數</label>
+              <input id="field-result-building-count" type="number" min="0" step="1" placeholder="例如：24" class="w-full px-2.5 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <label for="field-result-receive-date" class="block text-xs font-semibold text-emerald-950 mb-1">收件日期</label>
+              <input id="field-result-receive-date" type="date" class="w-full px-2 py-2 text-xs sm:text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <label for="field-result-delivery-date" class="block text-xs font-semibold text-emerald-950 mb-1">交件日期</label>
+              <input id="field-result-delivery-date" type="date" class="w-full px-2 py-2 text-xs sm:text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:border-emerald-500" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="field-result-progress" class="text-xs font-semibold text-emerald-950">成果圖完成度</label>
+              <div class="flex items-center gap-1">
+                <button type="button" data-result-preset="0" class="px-1.5 py-0.5 text-[11px] font-medium bg-white border border-emerald-200 text-emerald-700 rounded hover:bg-emerald-100">0%</button>
+                <button type="button" data-result-preset="50" class="px-1.5 py-0.5 text-[11px] font-medium bg-white border border-emerald-200 text-emerald-700 rounded hover:bg-emerald-100">50%</button>
+                <button type="button" data-result-preset="100" class="px-1.5 py-0.5 text-[11px] font-medium bg-white border border-emerald-200 text-emerald-700 rounded hover:bg-emerald-100">100%</button>
+              </div>
+            </div>
+            <input id="field-result-progress" type="range" min="0" max="100" step="5" value="0" class="w-full accent-emerald-600 cursor-pointer" />
+          </div>
+
+          <!-- 成果圖獨立收費 -->
+          <div class="bg-white/90 rounded-lg p-3 border border-emerald-200/70 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-emerald-900">成果圖收費狀態</span>
+              <div class="inline-flex rounded-lg bg-slate-200/80 p-0.5" role="group" aria-label="成果圖收費狀態切換">
+                <button type="button" id="btn-result-unpaid" class="px-2.5 py-1 text-xs font-semibold rounded-md transition">未收費</button>
+                <button type="button" id="btn-result-paid" class="px-2.5 py-1 text-xs font-semibold rounded-md transition">已收費</button>
+              </div>
+              <input type="hidden" id="field-result-is-paid" value="false" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label for="field-result-fee" class="block text-[11px] font-semibold text-slate-600 mb-1">成果圖費用 (NT$)</label>
+                <input id="field-result-fee" type="number" min="0" step="1" placeholder="0" class="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-emerald-500" />
+              </div>
+              <div>
+                <label for="field-result-paid-date" class="block text-[11px] font-semibold text-slate-600 mb-1">成果圖收費日期</label>
+                <input id="field-result-paid-date" type="date" class="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-400" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Notes -->
+        <div>
+          <label for="field-notes" class="block text-xs font-semibold text-slate-700 mb-1">進度備註 / 記事</label>
+          <textarea id="field-notes" rows="2" placeholder="記錄建築修圖聯絡事項、缺件項目或收費備註..." class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 resize-y"></textarea>
+        </div>
+
+        <p id="form-error" class="hidden text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button id="btn-cancel-modal" type="button" class="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition">取消</button>
+          <button id="btn-save-case" type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition shadow-xs">儲存案件</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quick Add Subtask Modal -->
+  <div id="quick-subtask-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="quick-subtask-title">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 fade-in">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 id="quick-subtask-title" class="text-base font-bold text-slate-900">新增銷坪修圖子任務</h3>
+        <button id="btn-close-quick-subtask" type="button" aria-label="關閉" class="p-1 text-slate-400 hover:text-slate-600 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="quick-subtask-form" class="pt-4 space-y-3">
+        <input type="hidden" id="quick-subtask-case-id" />
+        <p id="quick-subtask-case-name" class="text-xs font-medium text-slate-500 truncate"></p>
+        <div>
+          <label for="quick-subtask-name" class="block text-xs font-semibold text-slate-700 mb-1">子任務名稱 <span class="text-rose-500">*</span></label>
+          <input id="quick-subtask-name" type="text" required placeholder="例如：第2次建築修圖（調整陽台尺寸）" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+        </div>
+        <div>
+          <span class="block text-xs font-semibold text-slate-700 mb-1.5">修改程度</span>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-amber-200 bg-amber-50/60 text-amber-800 cursor-pointer has-[:checked]:border-amber-500 has-[:checked]:bg-amber-100">
+              <input type="radio" name="quick-mod-type" value="小修改" checked class="accent-amber-600" />
+              <span>小修改</span>
+            </label>
+            <label class="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50/60 text-rose-800 cursor-pointer has-[:checked]:border-rose-500 has-[:checked]:bg-rose-100">
+              <input type="radio" name="quick-mod-type" value="大修改" class="accent-rose-600" />
+              <span>大修改</span>
+            </label>
+          </div>
+        </div>
+        <div>
+          <label for="quick-subtask-buildings" class="block text-xs font-semibold text-slate-700 mb-1">共幾建號</label>
+          <input id="quick-subtask-buildings" type="number" min="0" step="1" placeholder="例如：12" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="quick-subtask-receive" class="block text-xs font-semibold text-slate-700 mb-1">收件日期</label>
+            <input id="quick-subtask-receive" type="date" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="quick-subtask-delivery" class="block text-xs font-semibold text-slate-700 mb-1">交件日期</label>
+            <input id="quick-subtask-delivery" type="date" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-500">新增後會自動建立「紅線圖、單線圖、銷坪表」三個項目供勾選進度。</p>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="btn-cancel-quick-subtask" type="button" class="px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition">取消</button>
+          <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition">新增</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Delete / Clear Modal -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 fade-in">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 id="confirm-title" class="text-base font-bold text-slate-900">確認刪除</h3>
+          <p id="confirm-message" class="text-sm text-slate-600 mt-1">確定要刪除此筆案件紀錄嗎？此動作無法復原。</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 mt-5">
+        <button id="btn-confirm-cancel" type="button" class="px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition">取消</button>
+        <button id="btn-confirm-ok" type="button" class="px-3.5 py-2 text-sm font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 transition">確認刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backup / Restore Modal -->
+  <div id="backup-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-5 fade-in">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 id="backup-title" class="text-base font-bold text-slate-900">資料備份與還原</h3>
+        <button id="btn-close-backup" type="button" aria-label="關閉" class="p-1 text-slate-400 hover:text-slate-600 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="py-4 space-y-3">
+        <p class="text-xs text-slate-500">資料預設儲存在目前瀏覽器中。建議定期匯出 JSON 備份檔，換電腦或清除快取時可隨時還原。</p>
+        <button id="btn-export-json" type="button" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition">
+          <i data-lucide="file-down" class="w-4 h-4 text-blue-600"></i>
+          <span>下載 JSON 備份檔</span>
+        </button>
+        <label class="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-slate-50 border border-dashed border-slate-300 rounded-xl hover:bg-slate-100 transition cursor-pointer">
+          <i data-lucide="file-up" class="w-4 h-4 text-emerald-600"></i>
+          <span>匯入 JSON 備份檔（覆蓋目前資料）</span>
+          <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 fade-in">
+    <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+    <span id="toast-message"></span>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'case_tracker_records_v4';
+      const LEGACY_KEYS = ['case_tracker_records_v3', 'case_tracker_records_v2', 'case_tracker_records_v1'];
+      const SAMPLE_FLAG_KEY = 'case_tracker_is_sample_v4';
+
+      const STATUS_CONFIG = {
+        '待處理': { badge: 'bg-slate-100 text-slate-700 border-slate-200' },
+        '進行中': { badge: 'bg-blue-50 text-blue-700 border-blue-200' },
+        '待補件': { badge: 'bg-amber-50 text-amber-700 border-amber-200' },
+        '已完成': { badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+      };
+
+      const RESULT_CATEGORIES = ['282-1', '282', '282-3'];
+
+      function getTodayStr() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function getOffsetDateStr(offsetDays) {
+        const d = new Date();
+        d.setDate(d.getDate() + offsetDays);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function parseCount(val) {
+        if (val === '' || val === null || val === undefined) return '';
+        const n = parseInt(val, 10);
+        return Number.isNaN(n) || n < 0 ? '' : n;
+      }
+
+      function normalizeSubtask(st, idx, sIdx) {
+        const legacyDone = Boolean(st.done);
+        const hasSplit = ('redLine' in st) || ('singleLine' in st) || ('salesTable' in st);
+        return {
+          id: st.id || `sub-${Date.now()}-${idx}-${sIdx}`,
+          title: String(st.title || '建築修圖'),
+          modType: st.modType === '大修改' ? '大修改' : '小修改',
+          redLine: hasSplit ? Boolean(st.redLine) : legacyDone,
+          singleLine: hasSplit ? Boolean(st.singleLine) : legacyDone,
+          salesTable: hasSplit ? Boolean(st.salesTable) : legacyDone,
+          receiveDate: String(st.receiveDate || ''),
+          deliveryDate: String(st.deliveryDate || ''),
+          buildingCount: parseCount(st.buildingCount)
+        };
+      }
+
+      function normalizeCase(item, idx) {
+        const sales = item.salesArea || {};
+        const subtasks = Array.isArray(sales.subtasks)
+          ? sales.subtasks.map((st, sIdx) => normalizeSubtask(st, idx, sIdx))
+          : [];
+
+        const resultDrawing = item.resultDrawing || {};
+        const category = RESULT_CATEGORIES.includes(resultDrawing.category) ? resultDrawing.category : '282-1';
+        const resultProgress = Math.max(0, Math.min(100, Number(resultDrawing.progress ?? item.progress ?? 0) || 0));
+
+        // Migrate legacy single fee/isPaid into salesArea if not separately set
+        const hasSeparateBilling = ('isPaid' in sales) || ('fee' in sales) || ('isPaid' in resultDrawing) || ('fee' in resultDrawing);
+        const salesIsPaid = hasSeparateBilling ? Boolean(sales.isPaid) : Boolean(item.isPaid);
+        const salesFee = hasSeparateBilling ? Math.max(0, Number(sales.fee) || 0) : Math.max(0, Number(item.fee) || 0);
+        const salesPaidDate = hasSeparateBilling ? String(sales.paidDate || '') : String(item.paidDate || '');
+
+        const resultIsPaid = hasSeparateBilling ? Boolean(resultDrawing.isPaid) : Boolean(item.isPaid);
+        const resultFee = hasSeparateBilling ? Math.max(0, Number(resultDrawing.fee) || 0) : 0;
+        const resultPaidDate = hasSeparateBilling ? String(resultDrawing.paidDate || '') : '';
+
+        return {
+          id: item.id || `case-${Date.now()}-${idx}`,
+          caseNo: String(item.caseNo || ''),
+          title: String(item.title || '未命名案件'),
+          buildingCount: parseCount(item.buildingCount),
+          client: String(item.client || ''),
+          date: String(item.date || getTodayStr()),
+          dueDate: String(item.dueDate || ''),
+          status: STATUS_CONFIG[item.status] ? item.status : '待處理',
+          salesArea: {
+            redLine: Boolean(sales.redLine),
+            singleLine: Boolean(sales.singleLine),
+            salesTable: Boolean(sales.salesTable),
+            receiveDate: String(sales.receiveDate || item.date || ''),
+            deliveryDate: String(sales.deliveryDate || ''),
+            buildingCount: parseCount(sales.buildingCount),
+            isPaid: salesIsPaid,
+            fee: salesFee,
+            paidDate: salesPaidDate,
+            subtasks
+          },
+          resultDrawing: {
+            category,
+            progress: resultProgress,
+            receiveDate: String(resultDrawing.receiveDate || ''),
+            deliveryDate: String(resultDrawing.deliveryDate || ''),
+            buildingCount: parseCount(resultDrawing.buildingCount),
+            isPaid: resultIsPaid,
+            fee: resultFee,
+            paidDate: resultPaidDate
+          },
+          notes: String(item.notes || ''),
+          updatedAt: item.updatedAt || new Date().toISOString()
+        };
+      }
+
+      function calcSalesProgress(c) {
+        const s = c.salesArea || { redLine: false, singleLine: false, salesTable: false, subtasks: [] };
+        const subs = Array.isArray(s.subtasks) ? s.subtasks : [];
+        const total = 3 + subs.length * 3;
+        let done = (s.redLine ? 1 : 0) + (s.singleLine ? 1 : 0) + (s.salesTable ? 1 : 0);
+        subs.forEach((st) => {
+          if (st.redLine) done += 1;
+          if (st.singleLine) done += 1;
+          if (st.salesTable) done += 1;
+        });
+        return total > 0 ? Math.round((done / total) * 100) : 0;
+      }
+
+      function calcOverallProgress(c) {
+        const salesPct = calcSalesProgress(c);
+        const resultPct = Math.max(0, Math.min(100, Number(c.resultDrawing && c.resultDrawing.progress) || 0));
+        return Math.round((salesPct + resultPct) / 2);
+      }
+
+      function getCaseTotalFee(c) {
+        return (Number(c.salesArea.fee) || 0) + (Number(c.resultDrawing.fee) || 0);
+      }
+
+      function getSampleCases() {
+        return [
+          {
+            id: 'sample-1',
+            caseNo: '115-測-018',
+            title: '士林區福林段新建大樓案',
+            buildingCount: 36,
+            client: '林建築師事務所',
+            date: getOffsetDateStr(-5),
+            dueDate: getOffsetDateStr(5),
+            status: '進行中',
+            salesArea: {
+              redLine: true,
+              singleLine: true,
+              salesTable: true,
+              receiveDate: getOffsetDateStr(-5),
+              deliveryDate: getOffsetDateStr(-2),
+              buildingCount: 36,
+              isPaid: true,
+              fee: 12000,
+              paidDate: getOffsetDateStr(-4),
+              subtasks: [
+                {
+                  id: 'sub-s1-1',
+                  title: '第1次建築修圖（梯間尺寸微調）',
+                  modType: '小修改',
+                  redLine: true,
+                  singleLine: true,
+                  salesTable: true,
+                  receiveDate: getOffsetDateStr(-2),
+                  deliveryDate: getOffsetDateStr(-1),
+                  buildingCount: 12
+                },
+                {
+                  id: 'sub-s1-2',
+                  title: '第2次建築修圖（公設面積重算）',
+                  modType: '大修改',
+                  redLine: true,
+                  singleLine: false,
+                  salesTable: false,
+                  receiveDate: getTodayStr(),
+                  deliveryDate: getOffsetDateStr(2),
+                  buildingCount: 36
+                }
+              ]
+            },
+            resultDrawing: {
+              category: '282-1',
+              progress: 40,
+              receiveDate: getOffsetDateStr(-1),
+              deliveryDate: getOffsetDateStr(5),
+              buildingCount: 36,
+              isPaid: false,
+              fee: 10000,
+              paidDate: ''
+            },
+            notes: '建築師已提供第2次修正CAD，待更新單線圖與銷坪表。',
+            updatedAt: new Date().toISOString()
+          },
+          {
+            id: 'sample-2',
+            caseNo: '115-測-021',
+            title: '北投區奇岩段建物測量案',
+            buildingCount: 18,
+            client: '陳小姐（代書轉介）',
+            date: getOffsetDateStr(-2),
+            dueDate: getOffsetDateStr(8),
+            status: '待補件',
+            salesArea: {
+              redLine: true,
+              singleLine: false,
+              salesTable: false,
+              receiveDate: getOffsetDateStr(-2),
+              deliveryDate: getOffsetDateStr(3),
+              buildingCount: 18,
+              isPaid: false,
+              fee: 8000,
+              paidDate: '',
+              subtasks: [
+                {
+                  id: 'sub-s2-1',
+                  title: '陽台外牆線修正',
+                  modType: '小修改',
+                  redLine: true,
+                  singleLine: false,
+                  salesTable: false,
+                  receiveDate: getTodayStr(),
+                  deliveryDate: getOffsetDateStr(4),
+                  buildingCount: 6
+                }
+              ]
+            },
+            resultDrawing: {
+              category: '282-3',
+              progress: 20,
+              receiveDate: getOffsetDateStr(1),
+              deliveryDate: getOffsetDateStr(8),
+              buildingCount: 18,
+              isPaid: false,
+              fee: 7000,
+              paidDate: ''
+            },
+            notes: '通知補附最新竣工平面圖。',
+            updatedAt: new Date().toISOString()
+          },
+          {
+            id: 'sample-3',
+            caseNo: '115-測-012',
+            title: '大同區華廈建物第一次測量',
+            buildingCount: 24,
+            client: '張氏建設股份有限公司',
+            date: getOffsetDateStr(-14),
+            dueDate: getOffsetDateStr(-3),
+            status: '已完成',
+            salesArea: {
+              redLine: true,
+              singleLine: true,
+              salesTable: true,
+              receiveDate: getOffsetDateStr(-14),
+              deliveryDate: getOffsetDateStr(-8),
+              buildingCount: 24,
+              isPaid: true,
+              fee: 14000,
+              paidDate: getOffsetDateStr(-10),
+              subtasks: [
+                {
+                  id: 'sub-s3-1',
+                  title: '地下室車位編號修正',
+                  modType: '小修改',
+                  redLine: true,
+                  singleLine: true,
+                  salesTable: true,
+                  receiveDate: getOffsetDateStr(-7),
+                  deliveryDate: getOffsetDateStr(-5),
+                  buildingCount: 24
+                }
+              ]
+            },
+            resultDrawing: {
+              category: '282',
+              progress: 100,
+              receiveDate: getOffsetDateStr(-6),
+              deliveryDate: getOffsetDateStr(-3),
+              buildingCount: 24,
+              isPaid: true,
+              fee: 12000,
+              paidDate: getOffsetDateStr(-3)
+            },
+            notes: '銷坪表與成果圖皆已交付並結案。',
+            updatedAt: new Date().toISOString()
+          },
+          {
+            id: 'sample-4',
+            caseNo: '115-測-024',
+            title: '內湖區碧湖段集合住宅案',
+            buildingCount: 48,
+            client: '鼎盛開發股份有限公司',
+            date: getTodayStr(),
+            dueDate: getOffsetDateStr(12),
+            status: '待處理',
+            salesArea: {
+              redLine: false,
+              singleLine: false,
+              salesTable: false,
+              receiveDate: getTodayStr(),
+              deliveryDate: getOffsetDateStr(6),
+              buildingCount: 48,
+              isPaid: false,
+              fee: 15000,
+              paidDate: '',
+              subtasks: []
+            },
+            resultDrawing: {
+              category: '282-1',
+              progress: 0,
+              receiveDate: getOffsetDateStr(7),
+              deliveryDate: getOffsetDateStr(12),
+              buildingCount: 48,
+              isPaid: false,
+              fee: 12000,
+              paidDate: ''
+            },
+            notes: '剛收件，待開始繪製紅線圖。',
+            updatedAt: new Date().toISOString()
+          }
+        ];
+      }
+
+      // State
+      let cases = [];
+      let isSampleMode = false;
+      let currentView = 'list'; // 'list' | 'calendar'
+      let modalSubtasks = [];
+      let filters = {
+        search: '',
+        status: 'all',
+        resultType: 'all',
+        paid: 'all',
+        month: 'all',
+        sortBy: 'date-desc'
+      };
+
+      const nowDate = new Date();
+      let calYear = nowDate.getFullYear();
+      let calMonth = nowDate.getMonth(); // 0-indexed
+      let calSelectedDate = getTodayStr();
+      let calEventFilter = 'all';
+
+      let pendingConfirmAction = null;
+      let toastTimer = null;
+
+      function loadData() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const sampleFlag = localStorage.getItem(SAMPLE_FLAG_KEY);
+          if (raw !== null) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              cases = parsed.map((item, idx) => normalizeCase(item, idx));
+              isSampleMode = sampleFlag === 'true';
+              return;
+            }
+          }
+          for (let i = 0; i < LEGACY_KEYS.length; i++) {
+            const key = LEGACY_KEYS[i];
+            const flagKey = key.replace('records', 'is_sample');
+            const legacyRaw = localStorage.getItem(key);
+            const legacySample = localStorage.getItem(flagKey);
+            if (legacyRaw !== null && legacySample !== 'true') {
+              const parsedLegacy = JSON.parse(legacyRaw);
+              if (Array.isArray(parsedLegacy) && parsedLegacy.length > 0) {
+                cases = parsedLegacy.map((item, idx) => normalizeCase(item, idx));
+                isSampleMode = false;
+                saveData();
+                return;
+              }
+            }
+          }
+        } catch (err) {
+          // Fallback to sample data
+        }
+        cases = getSampleCases();
+        isSampleMode = true;
+        saveData();
+      }
+
+      function saveData() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(cases));
+          localStorage.setItem(SAMPLE_FLAG_KEY, String(isSampleMode));
+        } catch (err) {
+          // Ignore storage restrictions
+        }
+      }
+
+      // DOM elements
+      const elBtnViewList = document.getElementById('btn-view-list');
+      const elBtnViewCalendar = document.getElementById('btn-view-calendar');
+      const elListViewSection = document.getElementById('list-view-section');
+      const elCalendarViewSection = document.getElementById('calendar-view-section');
+
+      const elTableBody = document.getElementById('table-body');
+      const elMobileList = document.getElementById('mobile-list');
+      const elEmptyState = document.getElementById('empty-state');
+      const elEmptyTitle = document.getElementById('empty-title');
+      const elEmptyDesc = document.getElementById('empty-desc');
+      const elSampleBanner = document.getElementById('sample-banner');
+
+      const elStatTotal = document.getElementById('stat-total');
+      const elStatActiveSub = document.getElementById('stat-active-sub');
+      const elStatCompleted = document.getElementById('stat-completed');
+      const elStatCompletedRate = document.getElementById('stat-completed-rate');
+      const elStatPaidCount = document.getElementById('stat-paid-count');
+      const elStatPaidAmount = document.getElementById('stat-paid-amount');
+      const elStatUnpaidCount = document.getElementById('stat-unpaid-count');
+      const elStatUnpaidAmount = document.getElementById('stat-unpaid-amount');
+
+      const elSearchInput = document.getElementById('search-input');
+      const elBtnClearSearch = document.getElementById('btn-clear-search');
+      const elFilterStatus = document.getElementById('filter-status');
+      const elFilterResultType = document.getElementById('filter-result-type');
+      const elFilterPaid = document.getElementById('filter-paid');
+      const elFilterMonth = document.getElementById('filter-month');
+      const elSortBy = document.getElementById('sort-by');
+      const elActiveFilterBar = document.getElementById('active-filter-bar');
+      const elFilterResultCount = document.getElementById('filter-result-count');
+
+      // Calendar DOM
+      const elCalMonthTitle = document.getElementById('cal-month-title');
+      const elCalEventFilter = document.getElementById('cal-event-filter');
+      const elCalGrid = document.getElementById('cal-grid');
+      const elCalSelectedDateTitle = document.getElementById('cal-selected-date-title');
+      const elCalSelectedDateSub = document.getElementById('cal-selected-date-sub');
+      const elCalSelectedCount = document.getElementById('cal-selected-count');
+      const elCalAgendaList = document.getElementById('cal-agenda-list');
+
+      // Case Modal elements
+      const elCaseModal = document.getElementById('case-modal');
+      const elModalTitle = document.getElementById('modal-title');
+      const elCaseForm = document.getElementById('case-form');
+      const elFieldId = document.getElementById('field-id');
+      const elFieldTitle = document.getElementById('field-title');
+      const elFieldCaseNo = document.getElementById('field-case-no');
+      const elFieldBuildingCount = document.getElementById('field-building-count');
+      const elFieldDate = document.getElementById('field-date');
+      const elFieldDueDate = document.getElementById('field-due-date');
+      const elFieldClient = document.getElementById('field-client');
+      const elFieldStatus = document.getElementById('field-status');
+
+      const elModalSalesPct = document.getElementById('modal-sales-pct');
+      const elModalSalesBar = document.getElementById('modal-sales-bar');
+      const elFieldSalesBuildingCount = document.getElementById('field-sales-building-count');
+      const elFieldSalesReceiveDate = document.getElementById('field-sales-receive-date');
+      const elFieldSalesDeliveryDate = document.getElementById('field-sales-delivery-date');
+      const elFieldRedline = document.getElementById('field-sales-redline');
+      const elFieldSingleline = document.getElementById('field-sales-singleline');
+      const elFieldSalesTable = document.getElementById('field-sales-table');
+      const elFieldSalesIsPaid = document.getElementById('field-sales-is-paid');
+      const elBtnSalesUnpaid = document.getElementById('btn-sales-unpaid');
+      const elBtnSalesPaid = document.getElementById('btn-sales-paid');
+      const elFieldSalesFee = document.getElementById('field-sales-fee');
+      const elFieldSalesPaidDate = document.getElementById('field-sales-paid-date');
+
+      const elModalSubtaskList = document.getElementById('modal-subtask-list');
+      const elModalSubtaskCount = document.getElementById('modal-subtask-count');
+      const elInputNewSubtaskTitle = document.getElementById('input-new-subtask-title');
+      const elSelectNewSubtaskType = document.getElementById('select-new-subtask-type');
+      const elInputNewSubtaskBuildings = document.getElementById('input-new-subtask-buildings');
+      const elInputNewSubtaskReceive = document.getElementById('input-new-subtask-receive');
+      const elInputNewSubtaskDelivery = document.getElementById('input-new-subtask-delivery');
+
+      const elModalResultPct = document.getElementById('modal-result-pct');
+      const elModalResultBar = document.getElementById('modal-result-bar');
+      const elFieldResultCategory = document.getElementById('field-result-category');
+      const elFieldResultBuildingCount = document.getElementById('field-result-building-count');
+      const elFieldResultReceiveDate = document.getElementById('field-result-receive-date');
+      const elFieldResultDeliveryDate = document.getElementById('field-result-delivery-date');
+      const elFieldResultProgress = document.getElementById('field-result-progress');
+      const elFieldResultIsPaid = document.getElementById('field-result-is-paid');
+      const elBtnResultUnpaid = document.getElementById('btn-result-unpaid');
+      const elBtnResultPaid = document.getElementById('btn-result-paid');
+      const elFieldResultFee = document.getElementById('field-result-fee');
+      const elFieldResultPaidDate = document.getElementById('field-result-paid-date');
+
+      const elFieldNotes = document.getElementById('field-notes');
+      const elFormError = document.getElementById('form-error');
+
+      // Quick Subtask Modal
+      const elQuickSubtaskModal = document.getElementById('quick-subtask-modal');
+      const elQuickSubtaskForm = document.getElementById('quick-subtask-form');
+      const elQuickSubtaskCaseId = document.getElementById('quick-subtask-case-id');
+      const elQuickSubtaskCaseName = document.getElementById('quick-subtask-case-name');
+      const elQuickSubtaskName = document.getElementById('quick-subtask-name');
+      const elQuickSubtaskBuildings = document.getElementById('quick-subtask-buildings');
+      const elQuickSubtaskReceive = document.getElementById('quick-subtask-receive');
+      const elQuickSubtaskDelivery = document.getElementById('quick-subtask-delivery');
+
+      // Confirm Modal elements
+      const elConfirmModal = document.getElementById('confirm-modal');
+      const elConfirmTitle = document.getElementById('confirm-title');
+      const elConfirmMessage = document.getElementById('confirm-message');
+      const elBtnConfirmOk = document.getElementById('btn-confirm-ok');
+
+      // Backup Modal elements
+      const elBackupModal = document.getElementById('backup-modal');
+      const elInputImportJson = document.getElementById('input-import-json');
+
+      // Toast
+      const elToast = document.getElementById('toast');
+      const elToastMsg = document.getElementById('toast-message');
+
+      function showToast(msg) {
+        elToastMsg.textContent = msg;
+        elToast.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          elToast.classList.add('hidden');
+        }, 2600);
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatCurrency(val) {
+        const num = Number(val) || 0;
+        return 'NT$ ' + num.toLocaleString('zh-TW');
+      }
+
+      function syncCaseStatusAuto(c) {
+        const salesPct = calcSalesProgress(c);
+        const resultPct = Number(c.resultDrawing.progress) || 0;
+        if (salesPct === 100 && resultPct === 100) {
+          c.status = '已完成';
+        } else if (c.status === '已完成' && (salesPct < 100 || resultPct < 100)) {
+          c.status = '進行中';
+        } else if (c.status === '待處理' && (salesPct > 0 || resultPct > 0)) {
+          c.status = '進行中';
+        }
+      }
+
+      function setView(view) {
+        currentView = view;
+        if (view === 'calendar') {
+          elListViewSection.classList.add('hidden');
+          elCalendarViewSection.classList.remove('hidden');
+          elBtnViewCalendar.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md bg-white text-slate-900 shadow-xs transition';
+          elBtnViewList.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md text-slate-600 hover:text-slate-900 transition';
+          elBtnViewCalendar.setAttribute('aria-selected', 'true');
+          elBtnViewList.setAttribute('aria-selected', 'false');
+          renderCalendar();
+        } else {
+          elCalendarViewSection.classList.add('hidden');
+          elListViewSection.classList.remove('hidden');
+          elBtnViewList.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md bg-white text-slate-900 shadow-xs transition';
+          elBtnViewCalendar.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md text-slate-600 hover:text-slate-900 transition';
+          elBtnViewList.setAttribute('aria-selected', 'true');
+          elBtnViewCalendar.setAttribute('aria-selected', 'false');
+        }
+        renderIcons();
+      }
+
+      // Calendar Events Builder
+      function collectCalendarEvents() {
+        const events = [];
+        cases.forEach((c) => {
+          const prefix = c.caseNo ? `[${c.caseNo}] ` : '';
+          const s = c.salesArea;
+          const rd = c.resultDrawing;
+
+          if (s.receiveDate) {
+            events.push({
+              date: s.receiveDate,
+              kind: 'receive',
+              domain: 'sales',
+              badgeClass: 'bg-indigo-50 text-indigo-700 border border-indigo-200',
+              dotClass: 'bg-indigo-300',
+              tag: '銷坪收件',
+              title: `${prefix}${c.title}（初版銷坪收件）`,
+              detail: `${s.buildingCount !== '' ? '共 ' + s.buildingCount + ' 建號｜' : ''}委託：${c.client || '未填'}`,
+              caseId: c.id
+            });
+          }
+          if (s.deliveryDate) {
+            events.push({
+              date: s.deliveryDate,
+              kind: 'delivery',
+              domain: 'sales',
+              badgeClass: 'bg-indigo-600 text-white',
+              dotClass: 'bg-indigo-600',
+              tag: '銷坪交件',
+              title: `${prefix}${c.title}（初版銷坪交件）`,
+              detail: `${s.buildingCount !== '' ? '共 ' + s.buildingCount + ' 建號｜' : ''}進度 ${calcSalesProgress(c)}%`,
+              caseId: c.id
+            });
+          }
+
+          (s.subtasks || []).forEach((st) => {
+            if (st.receiveDate) {
+              events.push({
+                date: st.receiveDate,
+                kind: 'receive',
+                domain: 'sales',
+                badgeClass: 'bg-amber-50 text-amber-800 border border-amber-200',
+                dotClass: 'bg-amber-400',
+                tag: `修圖收件(${st.modType})`,
+                title: `${prefix}${c.title} - ${st.title}（收件）`,
+                detail: `${st.buildingCount !== '' ? '共 ' + st.buildingCount + ' 建號｜' : ''}類型：${st.modType}`,
+                caseId: c.id
+              });
+            }
+            if (st.deliveryDate) {
+              events.push({
+                date: st.deliveryDate,
+                kind: 'delivery',
+                domain: 'sales',
+                badgeClass: st.modType === '大修改' ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white',
+                dotClass: st.modType === '大修改' ? 'bg-rose-600' : 'bg-amber-500',
+                tag: `修圖交件(${st.modType})`,
+                title: `${prefix}${c.title} - ${st.title}（交件）`,
+                detail: `${st.buildingCount !== '' ? '共 ' + st.buildingCount + ' 建號｜' : ''}紅:${st.redLine ? '✓' : '✗'} 單:${st.singleLine ? '✓' : '✗'} 表:${st.salesTable ? '✓' : '✗'}`,
+                caseId: c.id
+              });
+            }
+          });
+
+          if (rd.receiveDate) {
+            events.push({
+              date: rd.receiveDate,
+              kind: 'receive',
+              domain: 'result',
+              badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+              dotClass: 'bg-emerald-300',
+              tag: `成果圖收件(${rd.category})`,
+              title: `${prefix}${c.title}（成果圖 ${rd.category} 收件）`,
+              detail: `${rd.buildingCount !== '' ? '共 ' + rd.buildingCount + ' 建號｜' : ''}分類：${rd.category}`,
+              caseId: c.id
+            });
+          }
+          if (rd.deliveryDate) {
+            events.push({
+              date: rd.deliveryDate,
+              kind: 'delivery',
+              domain: 'result',
+              badgeClass: 'bg-emerald-600 text-white',
+              dotClass: 'bg-emerald-600',
+              tag: `成果圖交件(${rd.category})`,
+              title: `${prefix}${c.title}（成果圖 ${rd.category} 交件）`,
+              detail: `${rd.buildingCount !== '' ? '共 ' + rd.buildingCount + ' 建號｜' : ''}進度 ${rd.progress}%`,
+              caseId: c.id
+            });
+          }
+        });
+
+        return events.filter((ev) => {
+          if (calEventFilter === 'delivery') return ev.kind === 'delivery';
+          if (calEventFilter === 'receive') return ev.kind === 'receive';
+          if (calEventFilter === 'sales') return ev.domain === 'sales';
+          if (calEventFilter === 'result') return ev.domain === 'result';
+          return true;
+        });
+      }
+
+      function buildGoogleCalendarUrl(ev) {
+        const ymd = ev.date.replace(/-/g, '');
+        const d = new Date(ev.date + 'T00:00:00');
+        d.setDate(d.getDate() + 1);
+        const nextYmd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+        const params = new URLSearchParams({
+          action: 'TEMPLATE',
+          text: ev.title,
+          dates: `${ymd}/${nextYmd}`,
+          details: `${ev.tag}｜${ev.detail}`
+        });
+        return `https://calendar.google.com/calendar/render?${params.toString()}`;
+      }
+
+      function exportIcsCalendar() {
+        const events = collectCalendarEvents();
+        if (events.length === 0) {
+          showToast('目前沒有可匯出的收件或交件日期');
+          return;
+        }
+        const esc = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+        const lines = [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'PRODID:-//CaseTracker//ZH-Hant//EN',
+          'CALSCALE:GREGORIAN',
+          'X-WR-CALNAME:案件進度與交件行事曆'
+        ];
+        const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+        events.forEach((ev, idx) => {
+          const ymd = ev.date.replace(/-/g, '');
+          const d = new Date(ev.date + 'T00:00:00');
+          d.setDate(d.getDate() + 1);
+          const nextYmd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+          lines.push('BEGIN:VEVENT');
+          lines.push(`UID:case-evt-${idx}-${ymd}@casetracker`);
+          lines.push(`DTSTAMP:${stamp}`);
+          lines.push(`DTSTART;VALUE=DATE:${ymd}`);
+          lines.push(`DTEND;VALUE=DATE:${nextYmd}`);
+          lines.push(`SUMMARY:${esc(ev.title)}`);
+          lines.push(`DESCRIPTION:${esc(ev.tag + '｜' + ev.detail)}`);
+          lines.push('END:VEVENT');
+        });
+        lines.push('END:VCALENDAR');
+        const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `案件交件行事曆_${getTodayStr()}.ics`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('已匯出 .ics 行事曆檔，可匯入 Google / Apple / Outlook 日曆');
+      }
+
+      function renderCalendar() {
+        elCalMonthTitle.textContent = `${calYear}年 ${calMonth + 1}月`;
+        const events = collectCalendarEvents();
+        const byDate = {};
+        events.forEach((ev) => {
+          if (!byDate[ev.date]) byDate[ev.date] = [];
+          byDate[ev.date].push(ev);
+        });
+
+        const firstDay = new Date(calYear, calMonth, 1);
+        const startWeekday = firstDay.getDay();
+        const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+        const prevMonthDays = new Date(calYear, calMonth, 0).getDate();
+        const todayStr = getTodayStr();
+
+        const cells = [];
+        // Leading days from previous month
+        for (let i = startWeekday - 1; i >= 0; i--) {
+          const dayNum = prevMonthDays - i;
+          const prevDate = new Date(calYear, calMonth - 1, dayNum);
+          const dateStr = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+          cells.push({ dateStr, dayNum, inMonth: false });
+        }
+        // Current month days
+        for (let d = 1; d <= daysInMonth; d++) {
+          const dateStr = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          cells.push({ dateStr, dayNum: d, inMonth: true });
+        }
+        // Trailing days to complete 35 or 42 cells
+        const totalCells = cells.length <= 35 ? 35 : 42;
+        let nextDay = 1;
+        while (cells.length < totalCells) {
+          const nextDate = new Date(calYear, calMonth + 1, nextDay);
+          const dateStr = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}-${String(nextDay).padStart(2, '0')}`;
+          cells.push({ dateStr, dayNum: nextDay, inMonth: false });
+          nextDay++;
+        }
+
+        elCalGrid.innerHTML = cells.map((cell) => {
+          const dayEvents = byDate[cell.dateStr] || [];
+          const isToday = cell.dateStr === todayStr;
+          const isSelected = cell.dateStr === calSelectedDate;
+          const visibleEvs = dayEvents.slice(0, 3);
+          const extraCount = dayEvents.length - visibleEvs.length;
+
+          return `
+            <button type="button" data-cal-date="${cell.dateStr}" class="text-left min-h-[88px] sm:min-h-[104px] p-1.5 sm:p-2 transition flex flex-col align-top focus:outline-none ${cell.inMonth ? 'bg-white' : 'bg-slate-50/70 text-slate-400'} ${isSelected ? 'ring-2 ring-inset ring-blue-500 bg-blue-50/30' : 'hover:bg-slate-50'}">
+              <div class="flex items-center justify-between w-full mb-1">
+                <span class="w-6 h-6 inline-flex items-center justify-center rounded-full text-xs font-semibold ${isToday ? 'bg-blue-600 text-white' : (cell.inMonth ? 'text-slate-700' : 'text-slate-400')}">${cell.dayNum}</span>
+                ${dayEvents.length > 0 ? `<span class="text-[10px] font-bold text-slate-400">${dayEvents.length}</span>` : ''}
+              </div>
+              <div class="w-full space-y-1">
+                ${visibleEvs.map((ev) => `
+                  <div class="text-[10px] leading-tight font-medium px-1.5 py-0.5 rounded truncate ${ev.badgeClass}" title="${escapeHtml(ev.title)}">
+                    ${escapeHtml(ev.tag)}
+                  </div>
+                `).join('')}
+                ${extraCount > 0 ? `<div class="text-[10px] font-semibold text-blue-600 px-1">+${extraCount} 項</div>` : ''}
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        // Render Selected Day Agenda
+        const selectedEvents = byDate[calSelectedDate] || [];
+        elCalSelectedDateTitle.textContent = calSelectedDate;
+        elCalSelectedDateSub.textContent = calSelectedDate === todayStr ? '今日排程（點擊可開啟案件或加入 Google 日曆）' : '當日收件與交件排程';
+        elCalSelectedCount.textContent = `${selectedEvents.length} 項`;
+
+        if (selectedEvents.length === 0) {
+          elCalAgendaList.innerHTML = `
+            <div class="py-10 text-center text-slate-400">
+              <i data-lucide="calendar-check" class="w-8 h-8 mx-auto mb-2 text-slate-300"></i>
+              <p class="text-xs">這一天沒有排定的收件或交件任務</p>
+            </div>
+          `;
+        } else {
+          elCalAgendaList.innerHTML = selectedEvents.map((ev) => `
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md ${ev.badgeClass}">${escapeHtml(ev.tag)}</span>
+                <button type="button" data-cal-edit-case="${escapeHtml(ev.caseId)}" class="text-xs font-semibold text-blue-600 hover:text-blue-800">編輯案件</button>
+              </div>
+              <div class="text-xs font-bold text-slate-900 leading-snug">${escapeHtml(ev.title)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(ev.detail)}</div>
+              <div class="pt-1 border-t border-slate-200/70 flex items-center justify-end">
+                <a href="${escapeHtml(buildGoogleCalendarUrl(ev))}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-blue-600 transition">
+                  <i data-lucide="external-link" class="w-3 h-3"></i>
+                  <span>加入 Google 日曆</span>
+                </a>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        renderIcons();
+      }
+
+      function populateMonthFilter() {
+        const currentVal = filters.month;
+        const monthsSet = new Set();
+        cases.forEach((c) => {
+          if (c.date && c.date.length >= 7) {
+            monthsSet.add(c.date.slice(0, 7));
+          }
+        });
+        const sortedMonths = Array.from(monthsSet).sort((a, b) => b.localeCompare(a));
+        let html = '<option value="all">所有月份</option>';
+        sortedMonths.forEach((m) => {
+          const [y, mo] = m.split('-');
+          html += `<option value="${escapeHtml(m)}">${y}年${Number(mo)}月</option>`;
+        });
+        elFilterMonth.innerHTML = html;
+        if (sortedMonths.includes(currentVal)) {
+          elFilterMonth.value = currentVal;
+        } else {
+          filters.month = 'all';
+          elFilterMonth.value = 'all';
+        }
+      }
+
+      function getFilteredCases() {
+        const kw = filters.search.trim().toLowerCase();
+        const filtered = cases.filter((c) => {
+          if (filters.status !== 'all' && c.status !== filters.status) return false;
+          if (filters.resultType !== 'all' && c.resultDrawing.category !== filters.resultType) return false;
+          const sp = Boolean(c.salesArea.isPaid);
+          const rp = Boolean(c.resultDrawing.isPaid);
+          if (filters.paid === 'paid' && !(sp && rp)) return false;
+          if (filters.paid === 'partial' && !(sp !== rp)) return false;
+          if (filters.paid === 'unpaid' && (sp && rp)) return false;
+          if (filters.month !== 'all' && (!c.date || !c.date.startsWith(filters.month))) return false;
+          if (kw) {
+            const subText = (c.salesArea.subtasks || []).map((s) => `${s.title} ${s.modType} ${s.receiveDate} ${s.deliveryDate}`).join(' ');
+            const haystack = [c.caseNo, c.title, c.client, c.notes, c.date, c.resultDrawing.category, subText].join(' ').toLowerCase();
+            if (!haystack.includes(kw)) return false;
+          }
+          return true;
+        });
+
+        filtered.sort((a, b) => {
+          if (filters.sortBy === 'date-asc') {
+            return (a.date || '').localeCompare(b.date || '');
+          }
+          if (filters.sortBy === 'progress-desc') {
+            return calcOverallProgress(b) - calcOverallProgress(a);
+          }
+          if (filters.sortBy === 'fee-desc') {
+            return getCaseTotalFee(b) - getCaseTotalFee(a);
+          }
+          return (b.date || '').localeCompare(a.date || '');
+        });
+
+        return filtered;
+      }
+
+      function renderStats() {
+        const total = cases.length;
+        const completed = cases.filter((c) => c.status === '已完成').length;
+        const active = total - completed;
+        const rate = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+        let paidItems = 0;
+        let unpaidItems = 0;
+        let paidAmount = 0;
+        let unpaidAmount = 0;
+
+        cases.forEach((c) => {
+          const sFee = Number(c.salesArea.fee) || 0;
+          const rFee = Number(c.resultDrawing.fee) || 0;
+          if (c.salesArea.isPaid) {
+            paidItems += 1;
+            paidAmount += sFee;
+          } else {
+            unpaidItems += 1;
+            unpaidAmount += sFee;
+          }
+          if (c.resultDrawing.isPaid) {
+            paidItems += 1;
+            paidAmount += rFee;
+          } else {
+            unpaidItems += 1;
+            unpaidAmount += rFee;
+          }
+        });
+
+        elStatTotal.textContent = String(total);
+        elStatActiveSub.textContent = `未結案 ${active} 件`;
+        elStatCompleted.textContent = String(completed);
+        elStatCompletedRate.textContent = `完成率 ${rate}%`;
+        elStatPaidCount.textContent = `${paidItems} 項`;
+        elStatPaidAmount.textContent = `已收 ${formatCurrency(paidAmount)}`;
+        elStatUnpaidCount.textContent = `${unpaidItems} 項`;
+        elStatUnpaidAmount.textContent = `待收 ${formatCurrency(unpaidAmount)}`;
+      }
+
+      function renderIcons() {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+
+      function renderSalesCellHtml(c) {
+        const salesPct = calcSalesProgress(c);
+        const s = c.salesArea;
+        const pillClass = (done) => done
+          ? 'bg-indigo-600 text-white border-indigo-600'
+          : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700';
+
+        const subPillClass = (done) => done
+          ? 'bg-indigo-600 text-white border-indigo-600'
+          : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300';
+
+        const subtasksHtml = (s.subtasks || []).map((st) => {
+          const modClass = st.modType === '大修改'
+            ? 'bg-rose-50 text-rose-700 border-rose-200'
+            : 'bg-amber-50 text-amber-700 border-amber-200';
+          const isAllDone = st.redLine && st.singleLine && st.salesTable;
+          return `
+            <div class="bg-slate-50 border border-slate-200/90 rounded-lg p-2 space-y-1.5">
+              <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-xs font-semibold truncate ${isAllDone ? 'line-through text-slate-400' : 'text-slate-800'}" title="${escapeHtml(st.title)}">${escapeHtml(st.title)}</span>
+                  <button type="button" data-action="cycle-subtask-mod" data-id="${escapeHtml(c.id)}" data-sub-id="${escapeHtml(st.id)}" title="點擊切換大修改/小修改" class="text-[10px] font-semibold px-1.5 py-0.5 rounded border shrink-0 transition ${modClass}">
+                    ${escapeHtml(st.modType)}
+                  </button>
+                </div>
+                <button type="button" data-action="delete-subtask" data-id="${escapeHtml(c.id)}" data-sub-id="${escapeHtml(st.id)}" aria-label="刪除子任務" class="p-0.5 text-slate-400 hover:text-rose-600 rounded shrink-0">
+                  <i data-lucide="x" class="w-3 h-3"></i>
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-1">
+                <button type="button" data-action="toggle-subtask-item" data-id="${escapeHtml(c.id)}" data-sub-id="${escapeHtml(st.id)}" data-item="redLine" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded border transition ${subPillClass(st.redLine)}">
+                  <i data-lucide="${st.redLine ? 'check' : 'circle'}" class="w-2.5 h-2.5"></i>
+                  <span>紅線圖</span>
+                </button>
+                <button type="button" data-action="toggle-subtask-item" data-id="${escapeHtml(c.id)}" data-sub-id="${escapeHtml(st.id)}" data-item="singleLine" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded border transition ${subPillClass(st.singleLine)}">
+                  <i data-lucide="${st.singleLine ? 'check' : 'circle'}" class="w-2.5 h-2.5"></i>
+                  <span>單線圖</span>
+                </button>
+                <button type="button" data-action="toggle-subtask-item" data-id="${escapeHtml(c.id)}" data-sub-id="${escapeHtml(st.id)}" data-item="salesTable" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded border transition ${subPillClass(st.salesTable)}">
+                  <i data-lucide="${st.salesTable ? 'check' : 'circle'}" class="w-2.5 h-2.5"></i>
+                  <span>銷坪表</span>
+                </button>
+                ${st.buildingCount !== '' ? `<span class="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">共 ${st.buildingCount} 建號</span>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                <label class="inline-flex items-center gap-1">
+                  <span class="text-slate-400">收</span>
+                  <input type="date" data-action="subtask-receive-date" data-id="${escapeHtml(c.id)}" data-sub-id="${escapeHtml(st.id)}" value="${escapeHtml(st.receiveDate)}" class="text-[11px] bg-white border border-slate-200 rounded px-1 py-0.5 text-slate-700 focus:outline-none focus:border-indigo-400" />
+                </label>
+                <label class="inline-flex items-center gap-1">
+                  <span class="text-slate-400">交</span>
+                  <input type="date" data-action="subtask-delivery-date" data-id="${escapeHtml(c.id)}" data-sub-id="${escapeHtml(st.id)}" value="${escapeHtml(st.deliveryDate)}" class="text-[11px] bg-white border border-slate-200 rounded px-1 py-0.5 text-slate-700 focus:outline-none focus:border-indigo-400" />
+                </label>
+                ${st.deliveryDate ? `<button type="button" data-action="jump-cal" data-date="${escapeHtml(st.deliveryDate)}" title="在行事曆查看" class="p-0.5 text-indigo-500 hover:text-indigo-700"><i data-lucide="calendar" class="w-3.5 h-3.5"></i></button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="space-y-2">
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-semibold text-indigo-900">銷坪 ${s.buildingCount !== '' ? `<span class="text-[11px] font-medium text-indigo-600">(${s.buildingCount}建號)</span>` : ''}</span>
+                <span class="font-bold text-indigo-700 tabular-nums">${salesPct}%</span>
+              </div>
+              <div class="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
+                <div class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: ${salesPct}%"></div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-action="toggle-sales-item" data-id="${escapeHtml(c.id)}" data-item="redLine" class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-md border transition ${pillClass(s.redLine)}">
+                <i data-lucide="${s.redLine ? 'check' : 'circle'}" class="w-3 h-3"></i>
+                <span>紅線圖</span>
+              </button>
+              <button type="button" data-action="toggle-sales-item" data-id="${escapeHtml(c.id)}" data-item="singleLine" class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-md border transition ${pillClass(s.singleLine)}">
+                <i data-lucide="${s.singleLine ? 'check' : 'circle'}" class="w-3 h-3"></i>
+                <span>單線圖</span>
+              </button>
+              <button type="button" data-action="toggle-sales-item" data-id="${escapeHtml(c.id)}" data-item="salesTable" class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-md border transition ${pillClass(s.salesTable)}">
+                <i data-lucide="${s.salesTable ? 'check' : 'circle'}" class="w-3 h-3"></i>
+                <span>銷坪表</span>
+              </button>
+              <button type="button" data-action="open-quick-subtask" data-id="${escapeHtml(c.id)}" class="inline-flex items-center gap-0.5 px-2 py-0.5 text-[11px] font-semibold rounded-md border border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50 transition">
+                <i data-lucide="plus" class="w-3 h-3"></i>
+                <span>修圖</span>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+              <label class="inline-flex items-center gap-1">
+                <span class="text-slate-400">收</span>
+                <input type="date" data-action="sales-receive-date" data-id="${escapeHtml(c.id)}" value="${escapeHtml(s.receiveDate)}" class="text-[11px] bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-slate-700 focus:bg-white focus:outline-none focus:border-indigo-400" />
+              </label>
+              <label class="inline-flex items-center gap-1">
+                <span class="text-slate-400">交</span>
+                <input type="date" data-action="sales-delivery-date" data-id="${escapeHtml(c.id)}" value="${escapeHtml(s.deliveryDate)}" class="text-[11px] bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-slate-700 focus:bg-white focus:outline-none focus:border-indigo-400" />
+              </label>
+              ${s.deliveryDate ? `<button type="button" data-action="jump-cal" data-date="${escapeHtml(s.deliveryDate)}" title="在行事曆查看" class="p-0.5 text-indigo-500 hover:text-indigo-700"><i data-lucide="calendar" class="w-3.5 h-3.5"></i></button>` : ''}
+            </div>
+
+            ${subtasksHtml ? `<div class="space-y-1.5 pt-0.5">${subtasksHtml}</div>` : ''}
+          </div>
+        `;
+      }
+
+      function renderResultCellHtml(c) {
+        const rd = c.resultDrawing;
+        const pct = Math.max(0, Math.min(100, Number(rd.progress) || 0));
+        return `
+          <div class="space-y-2">
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-semibold text-emerald-900">成果圖 ${rd.buildingCount !== '' ? `<span class="text-[11px] font-medium text-emerald-600">(${rd.buildingCount}建號)</span>` : ''}</span>
+                <span class="font-bold text-emerald-700 tabular-nums">${pct}%</span>
+              </div>
+              <div class="w-full h-1.5 bg-emerald-100 rounded-full overflow-hidden">
+                <div class="h-full bg-emerald-600 rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-1.5">
+              <select data-action="quick-result-cat" data-id="${escapeHtml(c.id)}" aria-label="成果圖分類" class="text-xs font-semibold px-2 py-1 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+                ${RESULT_CATEGORIES.map((cat) => `<option value="${cat}" ${rd.category === cat ? 'selected' : ''}>${cat}</option>`).join('')}
+              </select>
+              <div class="inline-flex items-center gap-1">
+                <button type="button" data-action="step-result-progress" data-id="${escapeHtml(c.id)}" data-delta="-25" aria-label="減少成果圖進度" class="w-6 h-6 inline-flex items-center justify-center rounded border border-slate-200 text-slate-500 hover:bg-slate-100 text-xs font-bold">-</button>
+                <button type="button" data-action="step-result-progress" data-id="${escapeHtml(c.id)}" data-delta="25" aria-label="增加成果圖進度" class="w-6 h-6 inline-flex items-center justify-center rounded border border-slate-200 text-slate-500 hover:bg-slate-100 text-xs font-bold">+</button>
+                <button type="button" data-action="toggle-result-done" data-id="${escapeHtml(c.id)}" title="${pct === 100 ? '重置為未完成' : '標記成果圖 100%'}" class="px-2 py-1 text-[11px] font-semibold rounded border transition ${pct === 100 ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'}">
+                  ${pct === 100 ? '完成' : '100%'}
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-1 text-[11px] text-slate-500">
+              <label class="flex items-center gap-1">
+                <span class="text-slate-400 shrink-0">收</span>
+                <input type="date" data-action="result-receive-date" data-id="${escapeHtml(c.id)}" value="${escapeHtml(rd.receiveDate)}" class="text-[11px] bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-slate-700 focus:bg-white focus:outline-none focus:border-emerald-400" />
+              </label>
+              <div class="flex items-center gap-1">
+                <label class="flex items-center gap-1">
+                  <span class="text-slate-400 shrink-0">交</span>
+                  <input type="date" data-action="result-delivery-date" data-id="${escapeHtml(c.id)}" value="${escapeHtml(rd.deliveryDate)}" class="text-[11px] bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-slate-700 focus:bg-white focus:outline-none focus:border-emerald-400" />
+                </label>
+                ${rd.deliveryDate ? `<button type="button" data-action="jump-cal" data-date="${escapeHtml(rd.deliveryDate)}" title="在行事曆查看" class="p-0.5 text-emerald-600 hover:text-emerald-800"><i data-lucide="calendar" class="w-3.5 h-3.5"></i></button>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderBillingCellHtml(c) {
+        const s = c.salesArea;
+        const rd = c.resultDrawing;
+        const sClass = s.isPaid
+          ? 'bg-teal-50 text-teal-700 border-teal-200 hover:bg-teal-100'
+          : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100';
+        const rClass = rd.isPaid
+          ? 'bg-teal-50 text-teal-700 border-teal-200 hover:bg-teal-100'
+          : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100';
+
+        return `
+          <div class="space-y-2.5">
+            <div class="space-y-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-[11px] font-bold text-indigo-700">銷坪</span>
+                <button type="button" data-action="toggle-sales-paid" data-id="${escapeHtml(c.id)}" title="點擊切換銷坪收費狀態" class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border transition ${sClass}">
+                  <i data-lucide="${s.isPaid ? 'check' : 'circle-dashed'}" class="w-3 h-3"></i>
+                  <span>${s.isPaid ? '已收' : '未收'}</span>
+                </button>
+              </div>
+              <div class="text-xs font-medium text-slate-700 tabular-nums">${s.fee > 0 ? formatCurrency(s.fee) : '未填金額'}</div>
+              ${s.isPaid && s.paidDate ? `<div class="text-[10px] text-slate-400">收費日 ${escapeHtml(s.paidDate)}</div>` : ''}
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 space-y-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-[11px] font-bold text-emerald-700">成果圖</span>
+                <button type="button" data-action="toggle-result-paid" data-id="${escapeHtml(c.id)}" title="點擊切換成果圖收費狀態" class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border transition ${rClass}">
+                  <i data-lucide="${rd.isPaid ? 'check' : 'circle-dashed'}" class="w-3 h-3"></i>
+                  <span>${rd.isPaid ? '已收' : '未收'}</span>
+                </button>
+              </div>
+              <div class="text-xs font-medium text-slate-700 tabular-nums">${rd.fee > 0 ? formatCurrency(rd.fee) : '未填金額'}</div>
+              ${rd.isPaid && rd.paidDate ? `<div class="text-[10px] text-slate-400">收費日 ${escapeHtml(rd.paidDate)}</div>` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderList() {
+        elSampleBanner.classList.toggle('hidden', !(isSampleMode && cases.length > 0));
+        populateMonthFilter();
+        renderStats();
+        if (currentView === 'calendar') {
+          renderCalendar();
+        }
+
+        const list = getFilteredCases();
+        const hasActiveFilter =
+          filters.search.trim() !== '' ||
+          filters.status !== 'all' ||
+          filters.resultType !== 'all' ||
+          filters.paid !== 'all' ||
+          filters.month !== 'all';
+
+        elBtnClearSearch.classList.toggle('hidden', filters.search.trim() === '');
+        elActiveFilterBar.classList.toggle('hidden', !hasActiveFilter);
+        elFilterResultCount.textContent = `符合條件：共 ${list.length} 筆案件（總計 ${cases.length} 筆）`;
+
+        if (list.length === 0) {
+          elTableBody.innerHTML = '';
+          elMobileList.innerHTML = '';
+          elEmptyState.classList.remove('hidden');
+          if (cases.length === 0) {
+            elEmptyTitle.textContent = '目前沒有案件紀錄';
+            elEmptyDesc.textContent = '點擊下方按鈕新增第一筆案件，開始追蹤銷坪、成果圖進度與分開收費狀態。';
+          } else {
+            elEmptyTitle.textContent = '找不到符合條件的案件';
+            elEmptyDesc.textContent = '請調整搜尋關鍵字或篩選條件，或新增一筆案件。';
+          }
+          renderIcons();
+          return;
+        }
+
+        elEmptyState.classList.add('hidden');
+
+        // Desktop Table Rows
+        elTableBody.innerHTML = list.map((c) => {
+          const cfg = STATUS_CONFIG[c.status] || STATUS_CONFIG['待處理'];
+          return `
+            <tr class="hover:bg-slate-50/70 transition align-top" data-case-id="${escapeHtml(c.id)}">
+              <td class="py-3.5 px-4 whitespace-nowrap">
+                <div class="font-medium text-slate-800">${escapeHtml(c.date || '未填寫')}</div>
+                ${c.dueDate ? `<div class="text-xs text-slate-400 mt-0.5">預計 ${escapeHtml(c.dueDate)}</div>` : ''}
+                <div class="mt-2">
+                  <select data-action="quick-status" data-id="${escapeHtml(c.id)}" aria-label="快速切換狀態" class="text-[11px] font-semibold px-2 py-0.5 rounded-md border cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${cfg.badge}">
+                    ${Object.keys(STATUS_CONFIG).map((st) => `<option value="${st}" ${c.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                  </select>
+                </div>
+              </td>
+              <td class="py-3.5 px-4">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  ${c.caseNo ? `<span class="inline-block text-[11px] font-mono font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(c.caseNo)}</span>` : ''}
+                  ${c.buildingCount !== '' ? `<span class="inline-flex items-center gap-0.5 text-[11px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/80"><i data-lucide="building-2" class="w-3 h-3"></i>共 ${c.buildingCount} 建號</span>` : ''}
+                </div>
+                <div class="font-semibold text-slate-900 mt-1">${escapeHtml(c.title)}</div>
+                ${c.client ? `<div class="text-xs text-slate-500 mt-1 flex items-center gap-1"><i data-lucide="user" class="w-3.5 h-3.5 text-slate-400"></i><span>${escapeHtml(c.client)}</span></div>` : ''}
+                ${c.notes ? `<p class="text-xs text-slate-500 mt-1 line-clamp-2">${escapeHtml(c.notes)}</p>` : ''}
+              </td>
+              <td class="py-3.5 px-4">
+                ${renderSalesCellHtml(c)}
+              </td>
+              <td class="py-3.5 px-4">
+                ${renderResultCellHtml(c)}
+              </td>
+              <td class="py-3.5 px-4 whitespace-nowrap">
+                ${renderBillingCellHtml(c)}
+              </td>
+              <td class="py-3.5 px-4 whitespace-nowrap text-right">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" data-action="edit" data-id="${escapeHtml(c.id)}" aria-label="編輯案件" class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
+                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                  </button>
+                  <button type="button" data-action="delete" data-id="${escapeHtml(c.id)}" aria-label="刪除案件" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        // Mobile / Tablet Cards
+        elMobileList.innerHTML = list.map((c) => {
+          const cfg = STATUS_CONFIG[c.status] || STATUS_CONFIG['待處理'];
+          return `
+            <div class="p-4 space-y-3" data-case-id="${escapeHtml(c.id)}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                    <span class="text-xs text-slate-500 font-medium">${escapeHtml(c.date || '未填寫')}</span>
+                    ${c.caseNo ? `<span class="text-xs font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(c.caseNo)}</span>` : ''}
+                    ${c.buildingCount !== '' ? `<span class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/80">共 ${c.buildingCount} 建號</span>` : ''}
+                    <select data-action="quick-status" data-id="${escapeHtml(c.id)}" aria-label="快速切換狀態" class="text-[11px] font-semibold px-1.5 py-0.5 rounded border ${cfg.badge}">
+                      ${Object.keys(STATUS_CONFIG).map((st) => `<option value="${st}" ${c.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                    </select>
+                  </div>
+                  <h3 class="font-semibold text-slate-900 text-sm break-words">${escapeHtml(c.title)}</h3>
+                  ${c.client ? `<div class="text-xs text-slate-500 mt-0.5">${escapeHtml(c.client)}</div>` : ''}
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" data-action="edit" data-id="${escapeHtml(c.id)}" aria-label="編輯" class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg">
+                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                  </button>
+                  <button type="button" data-action="delete" data-id="${escapeHtml(c.id)}" aria-label="刪除" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+
+              ${c.notes ? `<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-2">${escapeHtml(c.notes)}</p>` : ''}
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div class="bg-indigo-50/40 border border-indigo-100 rounded-xl p-3">
+                  ${renderSalesCellHtml(c)}
+                </div>
+                <div class="bg-emerald-50/40 border border-emerald-100 rounded-xl p-3">
+                  ${renderResultCellHtml(c)}
+                </div>
+              </div>
+
+              <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+                ${renderBillingCellHtml(c)}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        renderIcons();
+      }
+
+      // Modal Live Progress & Billing Helpers
+      function updateModalSalesPreview() {
+        const total = 3 + modalSubtasks.length * 3;
+        let done = (elFieldRedline.checked ? 1 : 0) + (elFieldSingleline.checked ? 1 : 0) + (elFieldSalesTable.checked ? 1 : 0);
+        modalSubtasks.forEach((st) => {
+          if (st.redLine) done += 1;
+          if (st.singleLine) done += 1;
+          if (st.salesTable) done += 1;
+        });
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        elModalSalesPct.textContent = `${pct}%`;
+        elModalSalesBar.style.width = `${pct}%`;
+        elModalSubtaskCount.textContent = `${modalSubtasks.length} 項`;
+      }
+
+      function updateModalResultPreview() {
+        const pct = Math.max(0, Math.min(100, Number(elFieldResultProgress.value) || 0));
+        elModalResultPct.textContent = `${pct}%`;
+        elModalResultBar.style.width = `${pct}%`;
+      }
+
+      function setSalesPaidUI(isPaid) {
+        elFieldSalesIsPaid.value = isPaid ? 'true' : 'false';
+        if (isPaid) {
+          elBtnSalesPaid.className = 'px-2.5 py-1 text-xs font-semibold rounded-md transition bg-teal-600 text-white shadow-xs';
+          elBtnSalesUnpaid.className = 'px-2.5 py-1 text-xs font-semibold rounded-md transition text-slate-600 hover:text-slate-900';
+          elFieldSalesPaidDate.disabled = false;
+          if (!elFieldSalesPaidDate.value) elFieldSalesPaidDate.value = getTodayStr();
+        } else {
+          elBtnSalesUnpaid.className = 'px-2.5 py-1 text-xs font-semibold rounded-md transition bg-rose-600 text-white shadow-xs';
+          elBtnSalesPaid.className = 'px-2.5 py-1 text-xs font-semibold rounded-md transition text-slate-600 hover:text-slate-900';
+          elFieldSalesPaidDate.disabled = true;
+          elFieldSalesPaidDate.value = '';
+        }
+      }
+
+      function setResultPaidUI(isPaid) {
+        elFieldResultIsPaid.value = isPaid ? 'true' : 'false';
+        if (isPaid) {
+          elBtnResultPaid.className = 'px-2.5 py-1 text-xs font-semibold rounded-md transition bg-teal-600 text-white shadow-xs';
+          elBtnResultUnpaid.className = 'px-2.5 py-1 text-xs font-semibold rounded-md transition text-slate-600 hover:text-slate-900';
+          elFieldResultPaidDate.disabled = false;
+          if (!elFieldResultPaidDate.value) elFieldResultPaidDate.value = getTodayStr();
+        } else {
+          elBtnResultUnpaid.className = 'px-2.5 py-1 text-xs font-semibold rounded-md transition bg-rose-600 text-white shadow-xs';
+          elBtnResultPaid.className = 'px-2.5 py-1 text-xs font-semibold rounded-md transition text-slate-600 hover:text-slate-900';
+          elFieldResultPaidDate.disabled = true;
+          elFieldResultPaidDate.value = '';
+        }
+      }
+
+      function renderModalSubtasks() {
+        if (modalSubtasks.length === 0) {
+          elModalSubtaskList.innerHTML = '<div class="text-xs text-indigo-500/80 italic py-1">尚無修圖子任務，若建築端有修圖需求可於下方新增。</div>';
+          updateModalSalesPreview();
+          return;
+        }
+
+        elModalSubtaskList.innerHTML = modalSubtasks.map((st, idx) => `
+          <div class="bg-white p-2.5 rounded-lg border border-indigo-200/80 space-y-2" data-modal-sub-idx="${idx}">
+            <div class="flex items-center gap-2">
+              <input type="text" data-modal-sub-action="title" data-idx="${idx}" value="${escapeHtml(st.title)}" placeholder="子任務名稱" class="flex-1 min-w-0 text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded px-2 py-1 focus:bg-white focus:border-indigo-400 focus:outline-none" />
+              <select data-modal-sub-action="modType" data-idx="${idx}" class="text-xs font-semibold px-2 py-1 rounded border shrink-0 ${st.modType === '大修改' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200'}">
+                <option value="小修改" ${st.modType === '小修改' ? 'selected' : ''}>小修改</option>
+                <option value="大修改" ${st.modType === '大修改' ? 'selected' : ''}>大修改</option>
+              </select>
+              <button type="button" data-modal-sub-action="remove" data-idx="${idx}" aria-label="移除子任務" class="p-1 text-slate-400 hover:text-rose-600 rounded shrink-0">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <label class="inline-flex items-center gap-1 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input type="checkbox" data-modal-sub-action="redLine" data-idx="${idx}" ${st.redLine ? 'checked' : ''} class="w-3.5 h-3.5 accent-indigo-600 rounded" />
+                  <span>紅線圖</span>
+                </label>
+                <label class="inline-flex items-center gap-1 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input type="checkbox" data-modal-sub-action="singleLine" data-idx="${idx}" ${st.singleLine ? 'checked' : ''} class="w-3.5 h-3.5 accent-indigo-600 rounded" />
+                  <span>單線圖</span>
+                </label>
+                <label class="inline-flex items-center gap-1 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input type="checkbox" data-modal-sub-action="salesTable" data-idx="${idx}" ${st.salesTable ? 'checked' : ''} class="w-3.5 h-3.5 accent-indigo-600 rounded" />
+                  <span>銷坪表</span>
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="inline-flex items-center gap-1 text-[11px] text-slate-600">
+                  <span>建號</span>
+                  <input type="number" min="0" step="1" data-modal-sub-action="buildingCount" data-idx="${idx}" value="${escapeHtml(st.buildingCount)}" placeholder="數" class="w-14 px-1.5 py-0.5 text-xs bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-indigo-400" />
+                </label>
+                <label class="inline-flex items-center gap-1 text-[11px] text-slate-600">
+                  <span>收</span>
+                  <input type="date" data-modal-sub-action="receiveDate" data-idx="${idx}" value="${escapeHtml(st.receiveDate)}" class="px-1 py-0.5 text-xs bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-indigo-400" />
+                </label>
+                <label class="inline-flex items-center gap-1 text-[11px] text-slate-600">
+                  <span>交</span>
+                  <input type="date" data-modal-sub-action="deliveryDate" data-idx="${idx}" value="${escapeHtml(st.deliveryDate)}" class="px-1 py-0.5 text-xs bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-indigo-400" />
+                </label>
+              </div>
+            </div>
+          </div>
+        `).join('');
+
+        updateModalSalesPreview();
+        renderIcons();
+      }
+
+      function openCaseModal(caseObj) {
+        elFormError.classList.add('hidden');
+        elInputNewSubtaskTitle.value = '';
+        elSelectNewSubtaskType.value = '小修改';
+        elInputNewSubtaskBuildings.value = '';
+        elInputNewSubtaskReceive.value = getTodayStr();
+        elInputNewSubtaskDelivery.value = '';
+
+        if (caseObj) {
+          elModalTitle.textContent = '編輯案件';
+          elFieldId.value = caseObj.id;
+          elFieldTitle.value = caseObj.title || '';
+          elFieldCaseNo.value = caseObj.caseNo || '';
+          elFieldBuildingCount.value = caseObj.buildingCount !== '' ? String(caseObj.buildingCount) : '';
+          elFieldDate.value = caseObj.date || getTodayStr();
+          elFieldDueDate.value = caseObj.dueDate || '';
+          elFieldClient.value = caseObj.client || '';
+          elFieldStatus.value = caseObj.status || '待處理';
+
+          elFieldSalesBuildingCount.value = caseObj.salesArea.buildingCount !== '' ? String(caseObj.salesArea.buildingCount) : '';
+          elFieldSalesReceiveDate.value = caseObj.salesArea.receiveDate || '';
+          elFieldSalesDeliveryDate.value = caseObj.salesArea.deliveryDate || '';
+          elFieldRedline.checked = Boolean(caseObj.salesArea.redLine);
+          elFieldSingleline.checked = Boolean(caseObj.salesArea.singleLine);
+          elFieldSalesTable.checked = Boolean(caseObj.salesArea.salesTable);
+          elFieldSalesFee.value = caseObj.salesArea.fee > 0 ? String(caseObj.salesArea.fee) : '';
+          elFieldSalesPaidDate.value = caseObj.salesArea.paidDate || '';
+          setSalesPaidUI(Boolean(caseObj.salesArea.isPaid));
+          modalSubtasks = (caseObj.salesArea.subtasks || []).map((st) => ({ ...st }));
+
+          elFieldResultCategory.value = caseObj.resultDrawing.category || '282-1';
+          elFieldResultBuildingCount.value = caseObj.resultDrawing.buildingCount !== '' ? String(caseObj.resultDrawing.buildingCount) : '';
+          elFieldResultReceiveDate.value = caseObj.resultDrawing.receiveDate || '';
+          elFieldResultDeliveryDate.value = caseObj.resultDrawing.deliveryDate || '';
+          elFieldResultProgress.value = String(caseObj.resultDrawing.progress ?? 0);
+          elFieldResultFee.value = caseObj.resultDrawing.fee > 0 ? String(caseObj.resultDrawing.fee) : '';
+          elFieldResultPaidDate.value = caseObj.resultDrawing.paidDate || '';
+          setResultPaidUI(Boolean(caseObj.resultDrawing.isPaid));
+
+          elFieldNotes.value = caseObj.notes || '';
+        } else {
+          const today = getTodayStr();
+          elModalTitle.textContent = '新增案件';
+          elFieldId.value = '';
+          elFieldTitle.value = '';
+          elFieldCaseNo.value = '';
+          elFieldBuildingCount.value = '';
+          elFieldDate.value = today;
+          elFieldDueDate.value = '';
+          elFieldClient.value = '';
+          elFieldStatus.value = '待處理';
+
+          elFieldSalesBuildingCount.value = '';
+          elFieldSalesReceiveDate.value = today;
+          elFieldSalesDeliveryDate.value = '';
+          elFieldRedline.checked = false;
+          elFieldSingleline.checked = false;
+          elFieldSalesTable.checked = false;
+          elFieldSalesFee.value = '';
+          elFieldSalesPaidDate.value = '';
+          setSalesPaidUI(false);
+          modalSubtasks = [];
+
+          elFieldResultCategory.value = '282-1';
+          elFieldResultBuildingCount.value = '';
+          elFieldResultReceiveDate.value = '';
+          elFieldResultDeliveryDate.value = '';
+          elFieldResultProgress.value = '0';
+          elFieldResultFee.value = '';
+          elFieldResultPaidDate.value = '';
+          setResultPaidUI(false);
+
+          elFieldNotes.value = '';
+        }
+
+        renderModalSubtasks();
+        updateModalResultPreview();
+        elCaseModal.classList.remove('hidden');
+        setTimeout(() => elFieldTitle.focus(), 50);
+      }
+
+      function closeCaseModal() {
+        elCaseModal.classList.add('hidden');
+      }
+
+      function openQuickSubtaskModal(caseObj) {
+        elQuickSubtaskCaseId.value = caseObj.id;
+        elQuickSubtaskCaseName.textContent = `案件：${caseObj.caseNo ? caseObj.caseNo + ' ' : ''}${caseObj.title}`;
+        const nextNum = (caseObj.salesArea.subtasks || []).length + 1;
+        elQuickSubtaskName.value = `第${nextNum}次建築修圖`;
+        elQuickSubtaskBuildings.value = caseObj.buildingCount !== '' ? String(caseObj.buildingCount) : '';
+        elQuickSubtaskReceive.value = getTodayStr();
+        elQuickSubtaskDelivery.value = '';
+        const defaultRadio = elQuickSubtaskForm.querySelector('input[name="quick-mod-type"][value="小修改"]');
+        if (defaultRadio) defaultRadio.checked = true;
+        elQuickSubtaskModal.classList.remove('hidden');
+        setTimeout(() => {
+          elQuickSubtaskName.focus();
+          elQuickSubtaskName.select();
+        }, 50);
+      }
+
+      function closeQuickSubtaskModal() {
+        elQuickSubtaskModal.classList.add('hidden');
+      }
+
+      function openConfirmModal(title, message, onConfirm) {
+        elConfirmTitle.textContent = title;
+        elConfirmMessage.textContent = message;
+        pendingConfirmAction = onConfirm;
+        elConfirmModal.classList.remove('hidden');
+      }
+
+      function closeConfirmModal() {
+        elConfirmModal.classList.add('hidden');
+        pendingConfirmAction = null;
+      }
+
+      // Export CSV (UTF-8 BOM)
+      function exportCSV() {
+        if (cases.length === 0) {
+          showToast('目前沒有可匯出的案件資料');
+          return;
+        }
+        const headers = [
+          '案件建立日', '全案預計完成日', '案件編號', '案件名稱', '全案建號數', '申請人/委託單位', '整體狀態',
+          '銷坪進度', '銷坪建號數', '銷坪收件日', '銷坪交件日', '紅線圖', '單線圖', '銷坪表', '銷坪是否收費', '銷坪費用(NT$)', '銷坪收費日', '銷坪修圖子任務',
+          '成果圖分類', '成果圖建號數', '成果圖收件日', '成果圖交件日', '成果圖進度', '成果圖是否收費', '成果圖費用(NT$)', '成果圖收費日',
+          '備註'
+        ];
+        const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const rows = cases.map((c) => {
+          const s = c.salesArea;
+          const rd = c.resultDrawing;
+          const subSummary = (s.subtasks || [])
+            .map((st) => {
+              const items = `紅:${st.redLine ? '✓' : '✗'}/單:${st.singleLine ? '✓' : '✗'}/表:${st.salesTable ? '✓' : '✗'}`;
+              const bStr = st.buildingCount !== '' ? ` 共${st.buildingCount}建號` : '';
+              const rStr = st.receiveDate ? ` 收:${st.receiveDate}` : '';
+              const dStr = st.deliveryDate ? ` 交:${st.deliveryDate}` : '';
+              return `[${st.modType}] ${st.title}(${items}${bStr}${rStr}${dStr})`;
+            })
+            .join('；');
+          return [
+            c.date || '',
+            c.dueDate || '',
+            c.caseNo || '',
+            c.title || '',
+            c.buildingCount !== '' ? c.buildingCount : '',
+            c.client || '',
+            c.status || '',
+            `${calcSalesProgress(c)}%`,
+            s.buildingCount !== '' ? s.buildingCount : '',
+            s.receiveDate || '',
+            s.deliveryDate || '',
+            s.redLine ? '已完成' : '未完成',
+            s.singleLine ? '已完成' : '未完成',
+            s.salesTable ? '已完成' : '未完成',
+            s.isPaid ? '已收費' : '未收費',
+            Number(s.fee) || 0,
+            s.isPaid ? (s.paidDate || '') : '',
+            subSummary,
+            rd.category || '',
+            rd.buildingCount !== '' ? rd.buildingCount : '',
+            rd.receiveDate || '',
+            rd.deliveryDate || '',
+            `${Number(rd.progress) || 0}%`,
+            rd.isPaid ? '已收費' : '未收費',
+            Number(rd.fee) || 0,
+            rd.isPaid ? (rd.paidDate || '') : '',
+            c.notes || ''
+          ].map(csvEscape).join(',');
+        });
+
+        const csvContent = '\uFEFF' + [headers.map(csvEscape).join(','), ...rows].join('\r\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `案件進度紀錄_${getTodayStr()}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('已匯出 CSV 檔案');
+      }
+
+      function exportJSON() {
+        const payload = { version: 4, exportedAt: new Date().toISOString(), cases };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `案件進度備份_${getTodayStr()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        elBackupModal.classList.add('hidden');
+        showToast('已下載 JSON 備份檔');
+      }
+
+      function handleImportJSON(e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            const parsed = JSON.parse(String(ev.target.result || ''));
+            const imported = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.cases) ? parsed.cases : null);
+            if (!imported) throw new Error('格式不正確');
+            cases = imported.map((item, idx) => normalizeCase(item, idx));
+            isSampleMode = false;
+            saveData();
+            renderList();
+            elBackupModal.classList.add('hidden');
+            showToast(`已成功匯入 ${cases.length} 筆案件`);
+          } catch (err) {
+            showToast('匯入失敗：請確認選擇正確的 JSON 備份檔');
+          } finally {
+            elInputImportJson.value = '';
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      // View Switcher Events
+      elBtnViewList.addEventListener('click', () => setView('list'));
+      elBtnViewCalendar.addEventListener('click', () => setView('calendar'));
+
+      // Calendar Navigation & Events
+      document.getElementById('btn-cal-prev').addEventListener('click', () => {
+        calMonth -= 1;
+        if (calMonth < 0) { calMonth = 11; calYear -= 1; }
+        renderCalendar();
+      });
+      document.getElementById('btn-cal-next').addEventListener('click', () => {
+        calMonth += 1;
+        if (calMonth > 11) { calMonth = 0; calYear += 1; }
+        renderCalendar();
+      });
+      document.getElementById('btn-cal-today').addEventListener('click', () => {
+        const d = new Date();
+        calYear = d.getFullYear();
+        calMonth = d.getMonth();
+        calSelectedDate = getTodayStr();
+        renderCalendar();
+      });
+      elCalEventFilter.addEventListener('change', () => {
+        calEventFilter = elCalEventFilter.value;
+        renderCalendar();
+      });
+      document.getElementById('btn-export-ics').addEventListener('click', exportIcsCalendar);
+
+      elCalGrid.addEventListener('click', (e) => {
+        const cellBtn = e.target.closest('button[data-cal-date]');
+        if (!cellBtn) return;
+        calSelectedDate = cellBtn.getAttribute('data-cal-date');
+        const parts = calSelectedDate.split('-');
+        if (parts.length === 3) {
+          calYear = Number(parts[0]);
+          calMonth = Number(parts[1]) - 1;
+        }
+        renderCalendar();
+      });
+
+      elCalAgendaList.addEventListener('click', (e) => {
+        const editBtn = e.target.closest('button[data-cal-edit-case]');
+        if (!editBtn) return;
+        const id = editBtn.getAttribute('data-cal-edit-case');
+        const target = cases.find((c) => c.id === id);
+        if (target) openCaseModal(target);
+      });
+
+      // Top Buttons & Modals
+      document.getElementById('btn-add-case').addEventListener('click', () => openCaseModal(null));
+      document.getElementById('btn-empty-add').addEventListener('click', () => openCaseModal(null));
+      document.getElementById('btn-close-modal').addEventListener('click', closeCaseModal);
+      document.getElementById('btn-cancel-modal').addEventListener('click', closeCaseModal);
+      document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+      document.getElementById('btn-backup-menu').addEventListener('click', () => elBackupModal.classList.remove('hidden'));
+      document.getElementById('btn-close-backup').addEventListener('click', () => elBackupModal.classList.add('hidden'));
+      document.getElementById('btn-export-json').addEventListener('click', exportJSON);
+      elInputImportJson.addEventListener('change', handleImportJSON);
+
+      document.getElementById('btn-close-quick-subtask').addEventListener('click', closeQuickSubtaskModal);
+      document.getElementById('btn-cancel-quick-subtask').addEventListener('click', closeQuickSubtaskModal);
+
+      document.getElementById('btn-clear-sample').addEventListener('click', () => {
+        openConfirmModal('清空範例資料', '確定要清除所有範例案件，重新開始記錄嗎？', () => {
+          cases = [];
+          isSampleMode = false;
+          saveData();
+          renderList();
+          showToast('已清空範例資料');
+        });
+      });
+
+      document.getElementById('btn-confirm-cancel').addEventListener('click', closeConfirmModal);
+      elBtnConfirmOk.addEventListener('click', () => {
+        if (typeof pendingConfirmAction === 'function') {
+          pendingConfirmAction();
+        }
+        closeConfirmModal();
+      });
+
+      elCaseModal.addEventListener('click', (e) => { if (e.target === elCaseModal) closeCaseModal(); });
+      elQuickSubtaskModal.addEventListener('click', (e) => { if (e.target === elQuickSubtaskModal) closeQuickSubtaskModal(); });
+      elConfirmModal.addEventListener('click', (e) => { if (e.target === elConfirmModal) closeConfirmModal(); });
+      elBackupModal.addEventListener('click', (e) => { if (e.target === elBackupModal) elBackupModal.classList.add('hidden'); });
+
+      // Modal Sales Area & Subtask Events
+      [elFieldRedline, elFieldSingleline, elFieldSalesTable].forEach((cb) => {
+        cb.addEventListener('change', updateModalSalesPreview);
+      });
+
+      elBtnSalesPaid.addEventListener('click', () => setSalesPaidUI(true));
+      elBtnSalesUnpaid.addEventListener('click', () => setSalesPaidUI(false));
+      elBtnResultPaid.addEventListener('click', () => setResultPaidUI(true));
+      elBtnResultUnpaid.addEventListener('click', () => setResultPaidUI(false));
+
+      document.getElementById('btn-add-subtask').addEventListener('click', () => {
+        const title = elInputNewSubtaskTitle.value.trim() || `第${modalSubtasks.length + 1}次建築修圖`;
+        const modType = elSelectNewSubtaskType.value === '大修改' ? '大修改' : '小修改';
+        const bCount = parseCount(elInputNewSubtaskBuildings.value);
+        const rDate = elInputNewSubtaskReceive.value || '';
+        const dDate = elInputNewSubtaskDelivery.value || '';
+        modalSubtasks.push({
+          id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title,
+          modType,
+          redLine: false,
+          singleLine: false,
+          salesTable: false,
+          buildingCount: bCount,
+          receiveDate: rDate,
+          deliveryDate: dDate
+        });
+        elInputNewSubtaskTitle.value = '';
+        elInputNewSubtaskBuildings.value = '';
+        elInputNewSubtaskReceive.value = getTodayStr();
+        elInputNewSubtaskDelivery.value = '';
+        renderModalSubtasks();
+      });
+
+      elInputNewSubtaskTitle.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('btn-add-subtask').click();
+        }
+      });
+
+      elModalSubtaskList.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-modal-sub-action="remove"]');
+        if (!btn) return;
+        const idx = Number(btn.getAttribute('data-idx'));
+        if (!Number.isNaN(idx)) {
+          modalSubtasks.splice(idx, 1);
+          renderModalSubtasks();
+        }
+      });
+
+      elModalSubtaskList.addEventListener('change', (e) => {
+        const el = e.target;
+        const action = el.getAttribute('data-modal-sub-action');
+        const idx = Number(el.getAttribute('data-idx'));
+        if (!action || Number.isNaN(idx) || !modalSubtasks[idx]) return;
+        if (action === 'redLine' || action === 'singleLine' || action === 'salesTable') {
+          modalSubtasks[idx][action] = el.checked;
+          updateModalSalesPreview();
+        } else if (action === 'modType') {
+          modalSubtasks[idx].modType = el.value === '大修改' ? '大修改' : '小修改';
+          renderModalSubtasks();
+        } else if (action === 'receiveDate' || action === 'deliveryDate') {
+          modalSubtasks[idx][action] = el.value;
+        }
+      });
+
+      elModalSubtaskList.addEventListener('input', (e) => {
+        const el = e.target;
+        const action = el.getAttribute('data-modal-sub-action');
+        const idx = Number(el.getAttribute('data-idx'));
+        if (!action || Number.isNaN(idx) || !modalSubtasks[idx]) return;
+        if (action === 'title') {
+          modalSubtasks[idx].title = el.value;
+        } else if (action === 'buildingCount') {
+          modalSubtasks[idx].buildingCount = parseCount(el.value);
+        }
+      });
+
+      // Modal Result Drawing Events
+      elFieldResultProgress.addEventListener('input', updateModalResultPreview);
+      document.querySelectorAll('button[data-result-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          elFieldResultProgress.value = btn.getAttribute('data-result-preset');
+          updateModalResultPreview();
+        });
+      });
+
+      // Case Form Submit
+      elCaseForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = elFieldTitle.value.trim();
+        const date = elFieldDate.value;
+        if (!title) {
+          elFormError.textContent = '請輸入案件名稱。';
+          elFormError.classList.remove('hidden');
+          return;
+        }
+        if (!date) {
+          elFormError.textContent = '請選擇案件建立日期。';
+          elFormError.classList.remove('hidden');
+          return;
+        }
+
+        const id = elFieldId.value;
+        const caseBuildings = parseCount(elFieldBuildingCount.value);
+        const salesBuildings = parseCount(elFieldSalesBuildingCount.value);
+        const resultBuildings = parseCount(elFieldResultBuildingCount.value);
+        const salesIsPaid = elFieldSalesIsPaid.value === 'true';
+        const resultIsPaid = elFieldResultIsPaid.value === 'true';
+
+        const record = {
+          id: id || `case-${Date.now()}`,
+          caseNo: elFieldCaseNo.value.trim(),
+          title,
+          buildingCount: caseBuildings,
+          client: elFieldClient.value.trim(),
+          date,
+          dueDate: elFieldDueDate.value,
+          status: elFieldStatus.value,
+          salesArea: {
+            redLine: elFieldRedline.checked,
+            singleLine: elFieldSingleline.checked,
+            salesTable: elFieldSalesTable.checked,
+            receiveDate: elFieldSalesReceiveDate.value || '',
+            deliveryDate: elFieldSalesDeliveryDate.value || '',
+            buildingCount: salesBuildings !== '' ? salesBuildings : caseBuildings,
+            isPaid: salesIsPaid,
+            fee: Math.max(0, Number(elFieldSalesFee.value) || 0),
+            paidDate: salesIsPaid ? (elFieldSalesPaidDate.value || getTodayStr()) : '',
+            subtasks: modalSubtasks.map((st) => ({
+              id: st.id,
+              title: st.title.trim() || '建築修圖',
+              modType: st.modType === '大修改' ? '大修改' : '小修改',
+              redLine: Boolean(st.redLine),
+              singleLine: Boolean(st.singleLine),
+              salesTable: Boolean(st.salesTable),
+              receiveDate: String(st.receiveDate || ''),
+              deliveryDate: String(st.deliveryDate || ''),
+              buildingCount: parseCount(st.buildingCount)
+            }))
+          },
+          resultDrawing: {
+            category: RESULT_CATEGORIES.includes(elFieldResultCategory.value) ? elFieldResultCategory.value : '282-1',
+            progress: Math.max(0, Math.min(100, Number(elFieldResultProgress.value) || 0)),
+            receiveDate: elFieldResultReceiveDate.value || '',
+            deliveryDate: elFieldResultDeliveryDate.value || '',
+            buildingCount: resultBuildings !== '' ? resultBuildings : caseBuildings,
+            isPaid: resultIsPaid,
+            fee: Math.max(0, Number(elFieldResultFee.value) || 0),
+            paidDate: resultIsPaid ? (elFieldResultPaidDate.value || getTodayStr()) : ''
+          },
+          notes: elFieldNotes.value.trim(),
+          updatedAt: new Date().toISOString()
+        };
+
+        if (id) {
+          const idx = cases.findIndex((c) => c.id === id);
+          if (idx !== -1) cases[idx] = record;
+          showToast('已更新案件紀錄');
+        } else {
+          cases.unshift(record);
+          showToast('已新增案件紀錄');
+        }
+
+        isSampleMode = false;
+        saveData();
+        closeCaseModal();
+        renderList();
+      });
+
+      // Quick Subtask Submit
+      elQuickSubtaskForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const caseId = elQuickSubtaskCaseId.value;
+        const target = cases.find((c) => c.id === caseId);
+        if (!target) return;
+        const title = elQuickSubtaskName.value.trim();
+        if (!title) return;
+        const checkedRadio = elQuickSubtaskForm.querySelector('input[name="quick-mod-type"]:checked');
+        const modType = checkedRadio && checkedRadio.value === '大修改' ? '大修改' : '小修改';
+
+        target.salesArea.subtasks.push({
+          id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title,
+          modType,
+          redLine: false,
+          singleLine: false,
+          salesTable: false,
+          buildingCount: parseCount(elQuickSubtaskBuildings.value),
+          receiveDate: elQuickSubtaskReceive.value || '',
+          deliveryDate: elQuickSubtaskDelivery.value || ''
+        });
+        syncCaseStatusAuto(target);
+        target.updatedAt = new Date().toISOString();
+        isSampleMode = false;
+        saveData();
+        closeQuickSubtaskModal();
+        renderList();
+        showToast(`已新增修圖子任務（${modType}）`);
+      });
+
+      // Delegated List Actions (Table + Mobile Cards)
+      function handleListClick(e) {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-action');
+
+        if (action === 'jump-cal') {
+          const dateStr = btn.getAttribute('data-date');
+          if (dateStr) {
+            const parts = dateStr.split('-');
+            if (parts.length === 3) {
+              calYear = Number(parts[0]);
+              calMonth = Number(parts[1]) - 1;
+              calSelectedDate = dateStr;
+            }
+          }
+          setView('calendar');
+          return;
+        }
+
+        const id = btn.getAttribute('data-id');
+        const target = cases.find((c) => c.id === id);
+        if (!target) return;
+
+        if (action === 'edit') {
+          openCaseModal(target);
+        } else if (action === 'delete') {
+          openConfirmModal('刪除案件', `確定要刪除「${target.title}」嗎？此動作無法復原。`, () => {
+            cases = cases.filter((c) => c.id !== id);
+            if (cases.length === 0) isSampleMode = false;
+            saveData();
+            renderList();
+            showToast('已刪除案件');
+          });
+        } else if (action === 'toggle-sales-paid') {
+          target.salesArea.isPaid = !target.salesArea.isPaid;
+          target.salesArea.paidDate = target.salesArea.isPaid ? (target.salesArea.paidDate || getTodayStr()) : '';
+          target.updatedAt = new Date().toISOString();
+          isSampleMode = false;
+          saveData();
+          renderList();
+          showToast(target.salesArea.isPaid ? '銷坪已標記為「已收費」' : '銷坪已改為「未收費」');
+        } else if (action === 'toggle-result-paid') {
+          target.resultDrawing.isPaid = !target.resultDrawing.isPaid;
+          target.resultDrawing.paidDate = target.resultDrawing.isPaid ? (target.resultDrawing.paidDate || getTodayStr()) : '';
+          target.updatedAt = new Date().toISOString();
+          isSampleMode = false;
+          saveData();
+          renderList();
+          showToast(target.resultDrawing.isPaid ? '成果圖已標記為「已收費」' : '成果圖已改為「未收費」');
+        } else if (action === 'toggle-sales-item') {
+          const itemKey = btn.getAttribute('data-item');
+          if (itemKey === 'redLine' || itemKey === 'singleLine' || itemKey === 'salesTable') {
+            target.salesArea[itemKey] = !target.salesArea[itemKey];
+            syncCaseStatusAuto(target);
+            target.updatedAt = new Date().toISOString();
+            isSampleMode = false;
+            saveData();
+            renderList();
+          }
+        } else if (action === 'open-quick-subtask') {
+          openQuickSubtaskModal(target);
+        } else if (action === 'toggle-subtask-item') {
+          const subId = btn.getAttribute('data-sub-id');
+          const itemKey = btn.getAttribute('data-item');
+          const sub = (target.salesArea.subtasks || []).find((s) => s.id === subId);
+          if (sub && (itemKey === 'redLine' || itemKey === 'singleLine' || itemKey === 'salesTable')) {
+            sub[itemKey] = !sub[itemKey];
+            syncCaseStatusAuto(target);
+            target.updatedAt = new Date().toISOString();
+            isSampleMode = false;
+            saveData();
+            renderList();
+          }
+        } else if (action === 'cycle-subtask-mod') {
+          const subId = btn.getAttribute('data-sub-id');
+          const sub = (target.salesArea.subtasks || []).find((s) => s.id === subId);
+          if (sub) {
+            sub.modType = sub.modType === '大修改' ? '小修改' : '大修改';
+            target.updatedAt = new Date().toISOString();
+            isSampleMode = false;
+            saveData();
+            renderList();
+            showToast(`已切換為「${sub.modType}」`);
+          }
+        } else if (action === 'delete-subtask') {
+          const subId = btn.getAttribute('data-sub-id');
+          target.salesArea.subtasks = (target.salesArea.subtasks || []).filter((s) => s.id !== subId);
+          syncCaseStatusAuto(target);
+          target.updatedAt = new Date().toISOString();
+          isSampleMode = false;
+          saveData();
+          renderList();
+          showToast('已移除修圖子任務');
+        } else if (action === 'step-result-progress') {
+          const delta = Number(btn.getAttribute('data-delta')) || 0;
+          const next = Math.max(0, Math.min(100, (Number(target.resultDrawing.progress) || 0) + delta));
+          target.resultDrawing.progress = next;
+          syncCaseStatusAuto(target);
+          target.updatedAt = new Date().toISOString();
+          isSampleMode = false;
+          saveData();
+          renderList();
+        } else if (action === 'toggle-result-done') {
+          target.resultDrawing.progress = Number(target.resultDrawing.progress) === 100 ? 0 : 100;
+          syncCaseStatusAuto(target);
+          target.updatedAt = new Date().toISOString();
+          isSampleMode = false;
+          saveData();
+          renderList();
+        }
+      }
+
+      function handleListChange(e) {
+        const el = e.target.closest('[data-action]');
+        if (!el) return;
+        const action = el.getAttribute('data-action');
+        const id = el.getAttribute('data-id');
+        const target = cases.find((c) => c.id === id);
+        if (!target) return;
+
+        if (action === 'quick-status') {
+          target.status = el.value;
+          target.updatedAt = new Date().toISOString();
+          isSampleMode = false;
+          saveData();
+          renderList();
+          showToast(`已將狀態更新為「${target.status}」`);
+        } else if (action === 'quick-result-cat') {
+          if (RESULT_CATEGORIES.includes(el.value)) {
+            target.resultDrawing.category = el.value;
+            target.updatedAt = new Date().toISOString();
+            isSampleMode = false;
+            saveData();
+            renderList();
+            showToast(`成果圖分類已改為「${el.value}」`);
+          }
+        } else if (action === 'sales-receive-date') {
+          target.salesArea.receiveDate = el.value;
+          target.updatedAt = new Date().toISOString();
+          isSampleMode = false;
+          saveData();
+          renderList();
+          showToast('已更新初版銷坪收件日');
+        } else if (action === 'sales-delivery-date') {
+          target.salesArea.deliveryDate = el.value;
+          target.updatedAt = new Date().toISOString();
+          isSampleMode = false;
+          saveData();
+          renderList();
+          showToast('已更新初版銷坪交件日');
+        } else if (action === 'subtask-receive-date' || action === 'subtask-delivery-date') {
+          const subId = el.getAttribute('data-sub-id');
+          const sub = (target.salesArea.subtasks || []).find((s) => s.id === subId);
+          if (sub) {
+            if (action === 'subtask-receive-date') sub.receiveDate = el.value;
+            else sub.deliveryDate = el.value;
+            target.updatedAt = new Date().toISOString();
+            isSampleMode = false;
+            saveData();
+            renderList();
+            showToast(action === 'subtask-receive-date' ? '已更新子任務收件日' : '已更新子任務交件日');
+          }
+        } else if (action === 'result-receive-date') {
+          target.resultDrawing.receiveDate = el.value;
+          target.updatedAt = new Date().toISOString();
+          isSampleMode = false;
+          saveData();
+          renderList();
+          showToast('已更新成果圖收件日');
+        } else if (action === 'result-delivery-date') {
+          target.resultDrawing.deliveryDate = el.value;
+          target.updatedAt = new Date().toISOString();
+          isSampleMode = false;
+          saveData();
+          renderList();
+          showToast('已更新成果圖交件日');
+        }
+      }
+
+      elTableBody.addEventListener('click', handleListClick);
+      elMobileList.addEventListener('click', handleListClick);
+      elTableBody.addEventListener('change', handleListChange);
+      elMobileList.addEventListener('change', handleListChange);
+
+      // Filter & Search Listeners
+      elSearchInput.addEventListener('input', () => {
+        filters.search = elSearchInput.value;
+        renderList();
+      });
+      elBtnClearSearch.addEventListener('click', () => {
+        elSearchInput.value = '';
+        filters.search = '';
+        renderList();
+      });
+      elFilterStatus.addEventListener('change', () => {
+        filters.status = elFilterStatus.value;
+        renderList();
+      });
+      elFilterResultType.addEventListener('change', () => {
+        filters.resultType = elFilterResultType.value;
+        renderList();
+      });
+      elFilterPaid.addEventListener('change', () => {
+        filters.paid = elFilterPaid.value;
+        renderList();
+      });
+      elFilterMonth.addEventListener('change', () => {
+        filters.month = elFilterMonth.value;
+        renderList();
+      });
+      elSortBy.addEventListener('change', () => {
+        filters.sortBy = elSortBy.value;
+        renderList();
+      });
+
+      document.getElementById('btn-reset-filters').addEventListener('click', () => {
+        filters = { search: '', status: 'all', resultType: 'all', paid: 'all', month: 'all', sortBy: filters.sortBy };
+        elSearchInput.value = '';
+        elFilterStatus.value = 'all';
+        elFilterResultType.value = 'all';
+        elFilterPaid.value = 'all';
+        elFilterMonth.value = 'all';
+        renderList();
+      });
+
+      // KPI quick filter clicks
+      document.querySelectorAll('.kpi-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          const type = card.getAttribute('data-kpi-filter');
+          setView('list');
+          filters.status = 'all';
+          filters.paid = 'all';
+          if (type === 'completed') filters.status = '已完成';
+          if (type === 'paid') filters.paid = 'paid';
+          if (type === 'unpaid') filters.paid = 'unpaid';
+          elFilterStatus.value = filters.status;
+          elFilterPaid.value = filters.paid;
+          renderList();
+        });
+      });
+
+      // Escape key to close modals
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeCaseModal();
+          closeQuickSubtaskModal();
+          closeConfirmModal();
+          elBackupModal.classList.add('hidden');
+        }
+      });
+
+      // Init
+      loadData();
+      renderList();
+    })();
+  </script>
+</body>
+</html>
